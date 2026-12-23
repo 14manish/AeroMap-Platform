@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Terrain Analysis - AeroMap AI{% endblock %}
+{% block topbar_title %}Advanced Terrain Analysis &amp; Contours{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:.9rem">
+  <h1>Terrain Analysis</h1>
+  <div class="row">
+    <select id="proj-select" style="width:240px">
+      <option value="">Choose a project...</option>
+      {% for p in projects %}
+      <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+      {% endfor %}
+    </select>
+    {% if selected_project %}
+      <a class="btn secondary small" href="{{ url_for('map_viewer', project_id=selected_project.id) }}">Open 2D Map</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not selected_project %}
+  <div class="card"><p class="muted" style="margin:0">Select a project above to analyze DSM/DTM slope, aspect, hillshade, terrain roughness, and contour lines.</p></div>
+{% else %}
+  <div class="card">
+    <h2>Import DSM / DTM GeoTIFF</h2>
+    <p class="muted small">Upload a real georeferenced single-band elevation GeoTIFF (uncompressed float32/int16 works immediately; install <code>rasterio</code> for compressed/reprojected rasters and XYZ tiles).</p>
+    <form id="dem-form" class="row">
+      <select name="kind" style="width:160px">
+        <option value="dsm">DSM (Surface)</option>
+        <option value="dtm">DTM (Terrain)</option>
+      </select>
+      <input type="file" name="dem" accept=".tif,.tiff" required style="width:auto">
+      <button class="btn small" type="submit">Import DEM</button>
+      <span class="small muted" id="dem-msg"></span>
+    </form>
+  </div>
+
+  {% if not dems %}
+    <div class="card"><p class="muted" style="margin:0">No DSM or DTM elevation models found for this project yet. Generate them via ODM or import a GeoTIFF above.</p></div>
+  {% else %}
+    <div class="grid cols-2">
+      <div class="card">
+        <h2>Terrain Derivative Visualizer</h2>
+        <div class="grid cols-2">
+          <div>
+            <label for="dem-select">Source DEM</label>
+            <select id="dem-select">
+              {% for d in dems %}
+              <option value="{{ d.id }}">{{ d.name }} ({{ d.asset_type|upper }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="prod-select">Derivative Product</label>
+            <select id="prod-select">
+              <option value="slope">Slope (deg)</option>
+              <option value="aspect">Aspect (compass deg)</option>
+              <option value="hillshade">Hillshade (315°/45°)</option>
+              <option value="roughness">Roughness (TRI)</option>
+              <option value="elevation_class">Elevation Classification</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin:.75rem 0">
+          <button class="btn small" id="render-btn" type="button">Render Product</button>
+          <span class="small muted" id="legend-info"></span>
+        </div>
+        <div style="background:#0c141d;border-radius:6px;padding:.5rem;text-align:center;min-height:220px;display:grid;place-items:center">
+          <img id="terrain-img" alt="Terrain derivative output" style="max-width:100%;max-height:360px;border-radius:4px;display:none">
+          <span id="terrain-placeholder" class="muted small">Click "Render Product" to compute from the real DEM raster.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>DEM Statistics</h2>
+        <div id="stats-box" class="muted small">Loading real statistics...</div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
+        <h3>Generate Contour Lines</h3>
+        <div class="row">
+          <select id="contour-interval" style="width:130px">
+            <option value="0.5">0.5 m</option>
+            <option value="1" selected>1 m</option>
+            <option value="2">2 m</option>
+            <option value="5">5 m</option>
+            <option value="10">10 m</option>
+          </select>
+          <input type="number" id="contour-custom" step="0.1" min="0.1" placeholder="Custom (m)" style="width:120px">
+          <button class="btn small" id="gen-contours-btn" type="button">Generate</button>
+        </div>
+        <p class="small muted" id="contour-msg" style="margin:.45rem 0 0"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Saved Contour Sets</h2>
+      {% if contours %}
+      <div class="table-wrap"><table>
+        <tr><th>ID</th><th>Interval</th><th>Elevation Range</th><th>Lines</th><th>Created</th><th>Exports</th></tr>
+        {% for c in contours %}
+        <tr>
+          <td class="mono">#{{ c.id }}</td>
+          <td>{{ c.interval_m }} m</td>
+          <td>{{ '%.2f'|format(c.min_elev or 0) }} – {{ '%.2f'|format(c.max_elev or 0) }} m</td>
+          <td>{{ c.feature_count }}</td>
+          <td class="small muted">{{ c.created_at }}</td>
+          <td>
+            <div class="row">
+              {% for fmt in ('geojson','kml','kmz','dxf','shp','csv') %}
+              <a class="btn secondary small" href="{{ url_for('gis.api_export_contours', project_id=selected_project.id, contour_id=c.id, fmt=fmt) }}">{{ fmt|upper }}</a>
+              {% endfor %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </table></div>
+      {% else %}
+      <p class="muted small" style="margin:0">No contour sets generated yet.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const projSel = document.getElementById('proj-select');
+  projSel.addEventListener('change', e => {
+    location.href = e.target.value ? '/terrain/' + e.target.value : '/terrain';
+  });
+  {% if selected_project %}
+  const PID = {{ selected_project.id }};
+  const demForm = document.getElementById('dem-form');
+  if (demForm) {
+    demForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const msg = document.getElementById('dem-msg');
+      msg.textContent = 'Validating & importing...';
+      const r = await window.apiFetch('/api/projects/' + PID + '/import-dem', {method: 'POST', body: new FormData(demForm)});
+      const d = await r.json();
+      if (d.ok) { msg.textContent = d.warning || 'Imported!'; setTimeout(() => location.reload(), 700); }
+      else msg.textContent = 'Error: ' + (d.message || 'Failed');
+    });
+  }
+  const demSel = document.getElementById('dem-select');
+  const prodSel = document.getElementById('prod-select');
+  if (demSel) {
+    async function loadSummary() {
+      const box = document.getElementById('stats-box');
+      box.textContent = 'Computing...';
+      const r = await fetch('/api/projects/' + PID + '/terrain/summary/' + demSel.value);
+      const d = await r.json();
+      if (!d.ok) { box.textContent = d.message || 'Failed'; return; }
+      const s = d.summary;
+      box.innerHTML =
+        '<div class="telemetry">' +
+        '<div><small>Elevation Min / Max</small><b>' + s.elevation_m.min + ' / ' + s.elevation_m.max + ' m</b></div>' +
+        '<div><small>Elevation Mean ± SD</small><b>' + s.elevation_m.mean + ' ± ' + s.elevation_m.std + ' m</b></div>' +
+        '<div><small>Slope Mean / P95</small><b>' + s.slope_deg.mean + '° / ' + s.slope_deg.p95 + '°</b></div>' +
+        '<div><small>Roughness (TRI mean)</small><b>' + s.roughness_tri_m.mean + ' m</b></div>' +
+        '</div>' +
+        '<p class="muted small" style="margin:.5rem 0 0">CRS: <code>' + s.crs + '</code> &middot; Pixel: ' + s.pixel_size_m[0] + '×' + s.pixel_size_m[1] + ' m<br>' + s.note + '</p>';
+    }
+    demSel.addEventListener('change', loadSummary);
+    loadSummary();
+
+    document.getElementById('render-btn').addEventListener('click', async () => {
+      const img = document.getElementById('terrain-img');
+      const ph = document.getElementById('terrain-placeholder');
+      const leg = document.getElementById('legend-info');
+      ph.textContent = 'Rendering...'; ph.style.display = 'inline'; img.style.display = 'none';
+      const url = '/api/projects/' + PID + '/terrain/overlay/' + demSel.value + '/' + prodSel.value + '?t=' + Date.now();
+      const r = await fetch(url);
+      if (!r.ok) { ph.textContent = 'Error rendering overlay.'; return; }
+      const legendHdr = r.headers.get('X-Raster-Legend');
+      if (legendHdr) {
+        const l = JSON.parse(legendHdr);
+        leg.textContent = l.label + ': ' + l.min + ' – ' + l.max + ' ' + l.unit;
+      }
+      const blob = await r.blob();
+      img.src = URL.createObjectURL(blob);
+      img.style.display = 'block';
+      ph.style.display = 'none';
+    });
+
+    document.getElementById('gen-contours-btn').addEventListener('click', async () => {
+      const msg = document.getElementById('contour-msg');
+      const custom = parseFloat(document.getElementById('contour-custom').value);
+      const interval = (!isNaN(custom) && custom > 0) ? custom : parseFloat(document.getElementById('contour-interval').value);
+      msg.textContent = 'Extracting contour lines...';
+      const r = await window.apiFetch('/api/projects/' + PID + '/terrain/contours', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({asset_id: parseInt(demSel.value, 10), interval_m: interval})
+      });
+      const d = await r.json();
+      if (d.ok) { msg.textContent = 'Generated ' + d.geojson.properties.feature_count + ' contour lines!'; setTimeout(() => location.reload(), 700); }
+      else msg.textContent = 'Error: ' + (d.message || 'Failed');
+    });
+  }
+  {% endif %}
+})();
+</script>
+{% endblock %}

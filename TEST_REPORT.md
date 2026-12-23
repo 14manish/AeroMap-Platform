@@ -6,25 +6,36 @@
 
 ---
 
-## Phase 1 Test Run (`tests/test_phase1.py`)
+## Phase 2 Verification Run (`tests/test_phase1.py` + `tests/test_phase2.py`)
 
-**Command:** `python -m pytest -v tests/test_phase1.py`  
-**Result:** **9 passed, 0 failed, 0 warnings** (70.40s)
+- Full run: `python -m pytest -v tests/test_phase1.py tests/test_phase2.py` → 13 passed, 1 test-assertion mismatch (`users_pre_v2_*.db` hardcoded vs bumped `LATEST_SCHEMA_VERSION = 3`).
+- Fixed assertion to `f"users_pre_v{db_mod.LATEST_SCHEMA_VERSION}_*.db"` and re-ran `test_legacy_sqlite_migration_preserves_data_and_backs_up` → **1 passed (0.64s)**.
+- Combined verified total: **14/14 tests passing, 0 warnings.**
+
+### Phase 2 Test Cases (`tests/test_phase2.py`)
 
 | Test | What It Verified | Result |
 |---|---|---|
-| `test_legacy_sqlite_migration_preserves_data_and_backs_up` | Upgrades a real v1 SQLite DB, creates pre-v2 backup, preserves user/project/image/measurement rows, auto-assigns single-user owner, recovers interrupted `Processing` rows to `Failed`, seeds default `docker_odm` node | PASSED |
-| `test_geodesic_area_perimeter_and_utm` | `pyproj` WGS84 ellipsoidal polygon area, perimeter, polyline distance, and northern/southern hemisphere UTM EPSG estimation | PASSED |
-| `test_image_validation_exif_gps_and_quality` | DMS→signed decimal WGS84 conversion (N/E/S/W), spoofed `.jpg` magic-byte rejection, EXIF Make/Model/GPS extraction, sharp vs blurry vs overexposed vs underexposed OpenCV/NumPy quality classification | PASSED |
-| `test_odm_presets_validation_and_stage_parser` | All 7 ODM presets validate, CLI & NodeODM JSON conversion, invalid/injection/out-of-range/bad-enum option rejection, real stage log parsing, ODM output file discovery | PASSED |
-| `test_nodeodm_client_against_stub_server` | Full NodeODM HTTP protocol (`/info`, `/task/new/init`, `/task/new/upload`, `/task/new/commit`, `/task/<uuid>/info`, `/task/<uuid>/output`, `/task/cancel`) against a local stub HTTP server + unsafe URL rejection | PASSED |
-| `test_hillshade_and_colorize_elevation` | Pure-NumPy gradient hillshade & terrain RGBA colorization, NaN transparency handling, zero RuntimeWarnings | PASSED |
-| `test_safe_child_path_blocks_traversal` | Path traversal (`..`, `../../etc/passwd`) rejected cleanly | PASSED |
-| `test_auth_csrf_uploads_measurements_isolation_and_drone` | Security headers, CSRF rejection/enforcement, signup/login, chunked 2-part upload with EXIF GPS, SHA-256 duplicate flag, GeoJSON footprint API, authenticated private media serving, server-side geodesic override of bogus client `area_sqm`, cross-user 404 isolation, live drone token push (no CSRF) & GeoJSON track export | PASSED |
-| `test_task_lifecycle_project_crud_and_zip_slip` | Project edit/duplicate/archive/restore, NodeODM node add/check(offline)/delete, Zip Slip archive attack blocked, `<2` image guard, queued task log retrieval & cancellation API | PASSED |
+| `test_analytical_dem_elevation_height_profile_slope` | Real float32 GeoTIFF I/O (rejects no-CRS TIFF), point elevation vs plane `z = 100 + 0.1x + 0.05y`, 2-point height diff & slope %, elevation profile gain/loss/3D distance/CSV, analytical slope magnitude `atan(hypot(0.1, 0.05)) ≈ 6.38°` | PASSED |
+| `test_stockpile_volume_accuracy` | Analytical `20m × 20m × 5m = 2000 m³` stockpile box in UTM EPSG:32645 verified within tolerance using both constant `plane` and `best_fit_plane` | PASSED |
+| `test_contours_and_terrain_overlays` | Marching squares contours at 2.0 m interval on linear ramp, DEM summary stats, real PNG rendering of `slope`, `aspect`, `hillshade`, `roughness`, `elevation_class` | PASSED |
+| `test_gis_exports_and_imports_roundtrip` | GeoJSON, KML & KMZ export/re-import round-trip, XXE/DOCTYPE rejection in KML, AutoCAD DXF entity validation, ESRI Shapefile ZIP (`.shp`/`.shx`/`.dbf`/`.prj`, magic `9994`, shape type `3`), CSV, `/api/formats` matrix | PASSED |
+| `test_phase2_http_workspace_terrain_annotations_and_isolation` | DEM import API, `/terrain`, `/terrain/<pid>`, `/map-viewer/<pid>`, `/api/geo/utm`, overlay PNG headers, typed measurements CRUD (distance, height, volume, PATCH rename/notes), 6-format measurement export, contour generate/export (DXF/SHP), profile CSV, annotations & GIS layer import/export, cross-user 404 isolation | PASSED |
+
+### Phase 1 Regression Cases (`tests/test_phase1.py`)
+All 9 Phase 1 tests pass (after updating backup filename assertion to match schema v3): legacy SQLite upgrade + auto-backup, geodesic math, EXIF/quality, ODM presets/stage parser, NodeODM HTTP stub protocol, hillshade/colorizer, path traversal guard, CSRF/auth/chunked uploads/isolation/drone telemetry, task lifecycle/project CRUD/zip-slip.
+
+### Live Server Boot Probe
+Started `app.py` on `http://127.0.0.1:5059` (non-debug) and probed live:
+- `GET /` → `200`
+- `GET /login` → `200`
+- `GET /signup` → `200`
+- `GET /terrain` (unauthenticated) → `302` (redirects to login)
+- `GET /api/formats` (unauthenticated) → `401`
 
 ## Not Yet Runtime-Tested (Environment Constraints)
-- **Live Docker ODM container execution** — Docker daemon is not accessible inside the sandbox (and `opendronemap/odm:latest` image is not pulled here).
-- **Live GeoTIFF raster I/O & XYZ tile generation (`rasterio` + `mercantile`)** — Packages are not installed in Python 3.14.6 in this offline sandbox. Install via `pip install rasterio mercantile` (or use Python 3.12 / Docker container) to enable runtime GeoTIFF tiling, DSM/DTM colorized tiles, and hillshade tile generation.
-- **PDF & Excel report exports (`reportlab`, `openpyxl`)** — Not installed in this offline sandbox; routes return HTTP 503 with exact install command instead of crashing startup.
-- **Real MAVLink hardware / ArduPilot SITL (`pymavlink`)** — Not installed in this offline sandbox; simulator and HTTP push were verified.
+- **Live Docker ODM container execution** — Docker daemon inaccessible in sandbox.
+- **Compressed/reprojected GeoTIFF & XYZ tile generation (`rasterio` + `mercantile`)** — Not installed in Python 3.14.6 in this offline sandbox (uncompressed single-band EPSG GeoTIFF DEMs DO work via strict Pillow tag reader).
+- **PDF & Excel report exports (`reportlab`, `openpyxl`)** — Not installed here; routes return HTTP 503 with exact install command.
+- **GeoPackage (`.gpkg`) export** — Planned (requires `fiona`/GDAL).
+- **Real MAVLink hardware / ArduPilot SITL (`pymavlink`)** — Not installed here.

@@ -1,50 +1,158 @@
 {% extends "base.html" %}
-{% block title %}Map viewer - AeroMap AI{% endblock %}
-{% block topbar_title %}2D Mapping Workspace{% endblock %}
+{% block title %}2D Mapping Workspace - AeroMap AI{% endblock %}
+{% block topbar_title %}2D GIS Mapping Workspace{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
 {% endblock %}
 {% block body_class %}fullpage{% endblock %}
 {% block main %}
-<div class="split">
-  <aside class="side">
-    <h2>Map Workspace</h2>
-    <label for="project-select">Project</label>
-    <select id="project-select">
-      <option value="">Choose a project...</option>
-      {% for p in projects %}
-      <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
-      {% endfor %}
-    </select>
+<div class="gis-workspace">
+  <div class="gis-row">
+    <!-- LEFT PANEL: Project & Layer Manager -->
+    <aside class="gis-panel">
+      <div class="gis-section" style="padding-top:0">
+        <label for="project-select" style="margin-top:0">Project</label>
+        <select id="project-select">
+          <option value="">Choose a project...</option>
+          {% for p in projects %}
+          <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+          {% endfor %}
+        </select>
+        {% if selected_project %}
+        <div class="row" style="margin-top:.45rem;gap:.35rem">
+          <button class="btn secondary small" id="btn-fit-extent" type="button">Fit Extent</button>
+          <button class="btn secondary small" id="btn-fullscreen" type="button">Fullscreen</button>
+          <a class="btn flight small" href="{{ url_for('live_view', project=selected_project.id) }}">Live</a>
+        </div>
+        {% endif %}
+      </div>
 
-    {% if not selected_project %}
-      <p class="muted small">Choose a project to load its orthomosaic, elevation layers, image GPS footprints, and measurements.</p>
-    {% elif not layers %}
-      <p class="muted small">No raster layers yet. <a href="{{ url_for('project_details', project_id=selected_project.id) }}">Process or upload a GeoTIFF</a>. You can still inspect basemaps &amp; measure geodesically.</p>
-    {% endif %}
+      {% if selected_project %}
+      <div class="gis-section">
+        <h3>Layers &amp; Opacity</h3>
+        <label for="layer-opacity" class="small">Overlay Opacity: <span id="opacity-val">100%</span></label>
+        <input type="range" id="layer-opacity" min="0" max="100" value="100" style="width:100%">
+        <label style="font-weight:400"><input type="checkbox" id="toggle-gps"> Image GPS Footprints</label>
+        {% if contours %}
+          <div style="margin-top:.4rem" class="small"><strong>Contours</strong></div>
+          {% for c in contours %}
+          <label style="font-weight:400;margin:.2rem 0"><input type="checkbox" class="contour-toggle" data-contour-id="{{ c.id }}"> {{ c.interval_m }} m ({{ c.feature_count }} lines)</label>
+          {% endfor %}
+        {% endif %}
+      </div>
 
+      <div class="gis-section">
+        <h3>Terrain Analysis Layer</h3>
+        {% if dems %}
+          <label for="dem-select" class="small">Active DEM</label>
+          <select id="dem-select">
+            {% for d in dems %}
+            <option value="{{ d.id }}">{{ d.name }} ({{ d.asset_type|upper }})</option>
+            {% endfor %}
+          </select>
+          <label for="overlay-product" class="small">Derivative Overlay</label>
+          <select id="overlay-product">
+            <option value="">None</option>
+            <option value="hillshade">Hillshade</option>
+            <option value="slope">Slope (deg)</option>
+            <option value="aspect">Aspect</option>
+            <option value="roughness">Roughness (TRI)</option>
+            <option value="elevation_class">Elevation Classes</option>
+          </select>
+          <button class="btn secondary small" id="btn-load-overlay" type="button" style="margin-top:.4rem;width:100%">Apply Overlay</button>
+          <div class="muted small" id="overlay-legend" style="margin-top:.3rem"></div>
+        {% else %}
+          <p class="muted small" style="margin:0">No DSM/DTM yet. <a href="{{ url_for('gis.terrain_page', project_id=selected_project.id) }}">Import a DEM</a> for slope, profile, contours &amp; volumes.</p>
+        {% endif %}
+      </div>
+
+      <div class="gis-section">
+        <h3>Import GIS Layer</h3>
+        <form id="gis-import-form">
+          <input type="file" name="file" accept=".geojson,.json,.kml,.kmz" required style="font-size:.75rem">
+          <button class="btn secondary small" type="submit" style="margin-top:.35rem;width:100%">Import GeoJSON / KML / KMZ</button>
+        </form>
+        <div id="gis-layers-list" style="margin-top:.45rem"></div>
+      </div>
+      {% else %}
+        <p class="muted small">Select a project to load its raster layers, GIS vectors, and survey tools.</p>
+      {% endif %}
+    </aside>
+
+    <!-- CENTER: Interactive Leaflet Map -->
+    <div class="mapbox">
+      <div id="map"></div>
+      <div class="compass-badge" title="North">N</div>
+      <div class="coords-bar" id="coords-bar">Move cursor over map</div>
+    </div>
+
+    <!-- RIGHT PANEL: Tools, Measurements & Annotations -->
     {% if selected_project %}
-    <div style="margin-top:.85rem">
-      <label for="layer-opacity">Active Overlay Opacity: <span id="opacity-val">100%</span></label>
-      <input type="range" id="layer-opacity" min="0" max="100" value="100" style="width:100%">
-    </div>
-    <div class="row" style="margin-top:.6rem">
-      <label style="margin:0;font-weight:400"><input type="checkbox" id="toggle-gps"> Show Image GPS</label>
-    </div>
-    <p class="muted small mono" id="cursor-coords" style="margin:.6rem 0">Lat: - &nbsp; Lon: -</p>
+    <aside class="gis-panel right">
+      <div class="gis-section" style="padding-top:0">
+        <h3>Survey Tool Mode</h3>
+        <div class="tool-grid">
+          <button class="tool-btn active" type="button" data-tool="area">Area</button>
+          <button class="tool-btn" type="button" data-tool="distance">Distance</button>
+          <button class="tool-btn" type="button" data-tool="height">Height Diff</button>
+          <button class="tool-btn" type="button" data-tool="profile">Profile</button>
+          <button class="tool-btn" type="button" data-tool="volume">Volume</button>
+          <button class="tool-btn" type="button" data-tool="inspect">Elevation</button>
+          <button class="tool-btn" type="button" data-tool="annotation" style="grid-column:span 2">Annotation</button>
+        </div>
+        <div id="vol-opts" class="hidden" style="margin-top:.45rem">
+          <label for="vol-method" class="small">Reference Surface</label>
+          <select id="vol-method">
+            <option value="best_fit_plane">Best-fit boundary plane</option>
+            <option value="lowest_point">Lowest boundary point</option>
+            <option value="mean_boundary">Mean boundary elevation</option>
+            <option value="plane">Custom elevation (m)</option>
+          </select>
+          <input type="number" step="0.1" id="vol-ref" placeholder="Ref elevation (m) if custom" style="margin-top:.3rem">
+        </div>
+        <p class="muted small" id="tool-hint" style="margin:.45rem 0 .35rem">Draw a polygon or rectangle to save a server-verified WGS84 geodesic area.</p>
+        <div class="row" style="gap:.35rem">
+          <button class="btn secondary small" id="btn-undo" type="button" disabled>Undo</button>
+          <button class="btn secondary small" id="btn-redo" type="button" disabled>Redo</button>
+        </div>
+        <div class="notice small" id="tool-result" style="margin:.5rem 0 0;padding:.4rem .6rem">Draw or click on the map to measure.</div>
+      </div>
 
-    <h3>Measure a Plot</h3>
-    <p class="muted small">Draw a polygon or rectangle. Area &amp; perimeter are recomputed server-side using WGS84 geodesic math.</p>
-    <h3>Saved Plots</h3>
-    <div id="plot-list" class="muted small">Loading...</div>
-    <div class="row" style="margin-top:.9rem">
-      <a class="btn secondary small" href="{{ url_for('view_measurements', project_id=selected_project.id) }}">All measurements</a>
-      <a class="btn flight small" href="{{ url_for('live_view', project=selected_project.id) }}">Live drone</a>
-    </div>
+      <div class="gis-section">
+        <div class="row between">
+          <h3 style="margin:0">Measurements</h3>
+          <a class="small" href="{{ url_for('view_measurements', project_id=selected_project.id) }}">Table →</a>
+        </div>
+        <div id="plot-list" class="muted small" style="margin-top:.3rem">Loading...</div>
+        <div class="row" style="margin-top:.5rem;gap:.3rem">
+          {% for fmt in ('geojson','kml','dxf','shp','csv') %}
+          <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=selected_project.id, fmt=fmt) }}">{{ fmt|upper }}</a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="gis-section">
+        <h3>Annotations</h3>
+        <div id="annotations-list" class="muted small">Loading...</div>
+      </div>
+    </aside>
     {% endif %}
-  </aside>
-  <div class="mapbox"><div id="map"></div></div>
+  </div>
+
+  <!-- BOTTOM PANEL: Collapsible Elevation Profile Chart -->
+  {% if selected_project %}
+  <div class="gis-bottom collapsed" id="profile-panel">
+    <div class="row between" style="margin-bottom:.3rem">
+      <div class="small"><strong>Elevation Profile</strong> — <span id="profile-stats" class="muted"></span></div>
+      <div class="row" style="gap:.35rem">
+        <button class="btn secondary small" id="btn-export-profile-csv" type="button">Export CSV</button>
+        <button class="btn secondary small" id="btn-close-profile" type="button">Close</button>
+      </div>
+    </div>
+    <svg id="profile-svg" class="profile-svg"></svg>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
 
@@ -52,7 +160,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
 <script>
-const CFG = {
+window.MAP_CFG = {
   projectId: {{ selected_project.id if selected_project else 'null' }},
   bounds: {{ orthomosaic_bounds|tojson }},
   tilesUrl: {{ tiles_url|tojson }},
@@ -60,127 +168,6 @@ const CFG = {
   maxZoom: {{ max_zoom|tojson }},
   layers: {{ layers|tojson }}
 };
-const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-
-document.getElementById('project-select').addEventListener('change', e => {
-  location.href = e.target.value ? '/map-viewer/' + e.target.value : '/map-viewer';
-});
-
-const map = L.map('map', {maxZoom: 22}).setView([22.5, 80], 5);
-const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  {maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri'}).addTo(map);
-const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  {maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors'});
-
-const overlays = {};
-const tileLayers = [];
-let primaryOrtho = null;
-(CFG.layers || []).forEach((l, idx) => {
-  const tl = L.tileLayer(l.tiles_url, {
-    minZoom: l.min_zoom || 14,
-    maxNativeZoom: l.max_zoom || 20,
-    maxZoom: 22,
-    errorTileUrl: BLANK
-  });
-  const key = l.name + (idx > 0 ? ' [' + l.asset_type + ']' : '');
-  overlays[key] = tl;
-  tileLayers.push(tl);
-  if (!primaryOrtho && l.asset_type === 'orthomosaic') {
-    primaryOrtho = tl;
-    tl.addTo(map);
-    if (l.bounds) map.fitBounds(l.bounds);
-  }
-});
-if (!primaryOrtho && CFG.layers && CFG.layers[0] && CFG.layers[0].bounds) {
-  tileLayers[0].addTo(map);
-  map.fitBounds(CFG.layers[0].bounds);
-}
-
-L.control.layers({'Satellite': sat, 'Streets': streets}, overlays).addTo(map);
-L.control.scale({imperial: false}).addTo(map);
-
-function fmtArea(sqm) {
-  return sqm.toLocaleString(undefined, {maximumFractionDigits: 2}) + ' sqm / ' +
-    (sqm / 10000).toFixed(4) + ' ha / ' + (sqm / 4046.8564224).toFixed(4) + ' acres';
-}
-
-if (CFG.projectId !== null) {
-  const coordsEl = document.getElementById('cursor-coords');
-  map.on('mousemove', e => {
-    coordsEl.textContent = 'Lat: ' + e.latlng.lat.toFixed(6) + '  Lon: ' + e.latlng.lng.toFixed(6);
-  });
-
-  const opSlider = document.getElementById('layer-opacity');
-  const opVal = document.getElementById('opacity-val');
-  opSlider.addEventListener('input', () => {
-    const v = parseInt(opSlider.value, 10) / 100;
-    opVal.textContent = opSlider.value + '%';
-    tileLayers.forEach(tl => tl.setOpacity(v));
-  });
-
-  let gpsLayer = null;
-  document.getElementById('toggle-gps').addEventListener('change', async e => {
-    if (e.target.checked) {
-      if (!gpsLayer) {
-        const res = await fetch('/api/projects/' + CFG.projectId + '/images/geojson');
-        const fc = await res.json();
-        gpsLayer = L.geoJSON(fc, {
-          pointToLayer: (feat, latlng) => L.circleMarker(latlng, {radius: 5, color: '#fff', weight: 1, fillColor: '#06b6d4', fillOpacity: .9}),
-          onEachFeature: (feat, lyr) => lyr.bindPopup('<b>' + feat.properties.name + '</b><br>Alt: ' + (feat.properties.alt ?? '-') + ' m')
-        });
-      }
-      gpsLayer.addTo(map);
-    } else if (gpsLayer) {
-      map.removeLayer(gpsLayer);
-    }
-  });
-
-  const saved = new L.FeatureGroup().addTo(map);
-  const drawn = new L.FeatureGroup().addTo(map);
-  map.addControl(new L.Control.Draw({
-    draw: {polygon: {allowIntersection: false, showArea: true, metric: true},
-           rectangle: {}, polyline: false, circle: false, marker: false, circlemarker: false},
-    edit: false
-  }));
-
-  async function loadPlots() {
-    const list = document.getElementById('plot-list');
-    saved.clearLayers();
-    try {
-      const res = await fetch('/api/measurements/' + CFG.projectId);
-      const rows = await res.json();
-      list.textContent = '';
-      if (!rows.length) { list.textContent = 'No plots saved yet.'; return; }
-      rows.forEach(m => {
-        const poly = L.polygon(m.coordinates, {color: '#ea580c', weight: 2, fillOpacity: .15}).addTo(saved);
-        poly.bindTooltip(m.plot_name + ': ' + fmtArea(m.area_sqm));
-        const item = document.createElement('div');
-        item.style.cssText = 'padding:.4rem 0;border-bottom:1px solid var(--line);cursor:pointer';
-        const name = document.createElement('b'); name.textContent = m.plot_name + (m.server_verified ? ' ✓' : '');
-        const area = document.createElement('div'); area.className = 'muted small'; area.textContent = fmtArea(m.area_sqm);
-        item.append(name, area);
-        item.onclick = () => map.fitBounds(poly.getBounds());
-        list.appendChild(item);
-      });
-    } catch (err) { list.textContent = 'Could not load plots.'; }
-  }
-
-  map.on(L.Draw.Event.CREATED, async e => {
-    const latlngs = e.layer.getLatLngs()[0];
-    const approxArea = L.GeometryUtil.geodesicArea(latlngs);
-    e.layer.addTo(drawn);
-    const name = prompt('Plot name (approx ' + fmtArea(approxArea) + ')');
-    if (!name || !name.trim()) { drawn.clearLayers(); return; }
-    const res = await window.apiFetch('/save-measurement/' + CFG.projectId, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({plot_name: name.trim(), coordinates: latlngs.map(p => [p.lat, p.lng])})
-    });
-    const out = await res.json();
-    drawn.clearLayers();
-    if (!out.success) alert(out.message);
-    loadPlots();
-  });
-  loadPlots();
-}
 </script>
+<script src="{{ url_for('static', filename='js/map_workspace.js') }}"></script>
 {% endblock %}

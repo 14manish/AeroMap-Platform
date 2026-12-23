@@ -1,38 +1,82 @@
 {% extends "base.html" %}
 {% block title %}Measurements - AeroMap AI{% endblock %}
-{% block topbar_title %}Survey Measurements{% endblock %}
+{% block topbar_title %}Survey Measurements &amp; Exports{% endblock %}
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
-  <h1>Measurements</h1>
+  <h1>Survey Measurements</h1>
   <div class="row">
-    <a class="btn secondary" href="{{ url_for('export_measurements_pdf', project_id=project_id) }}">Export PDF</a>
-    <a class="btn secondary" href="{{ url_for('export_measurements_excel', project_id=project_id) }}">Export Excel</a>
-    <a class="btn" href="{{ url_for('map_viewer', project_id=project_id) }}">Measure on map</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='geojson') }}">GeoJSON</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='kml') }}">KML</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='kmz') }}">KMZ</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='dxf') }}">DXF</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='shp') }}">SHP</a>
+    <a class="btn secondary small" href="{{ url_for('gis.api_export_measurements', project_id=project_id, fmt='csv') }}">CSV</a>
+    <a class="btn secondary small" href="{{ url_for('export_measurements_pdf', project_id=project_id) }}">PDF</a>
+    <a class="btn secondary small" href="{{ url_for('export_measurements_excel', project_id=project_id) }}">Excel</a>
+    <a class="btn small" href="{{ url_for('map_viewer', project_id=project_id) }}">Open Map</a>
   </div>
 </div>
 {% if measurements %}
 <div class="table-wrap"><table>
-  <tr><th>Plot</th><th>Area (sqm)</th><th>Hectares</th><th>Acres</th><th>Perimeter (m)</th><th>Verified</th><th>Saved</th><th></th></tr>
+  <tr><th>Name</th><th>Type</th><th>Primary Metric</th><th>Secondary / Ref</th><th>Verified</th><th>Saved</th><th>Actions</th></tr>
   {% for m in measurements %}
   <tr>
-    <td><strong>{{ m.plot_name }}</strong></td>
-    <td>{{ '{:,.2f}'.format(m.area_sqm or 0) }}</td>
-    <td>{{ '{:,.4f}'.format(m.area_hectares or 0) }}</td>
-    <td>{{ '{:,.4f}'.format(m.area_acres or 0) }}</td>
-    <td>{{ '{:,.2f}'.format(m.perimeter_m) if m.perimeter_m is not none else '-' }}</td>
-    <td>{% if m.server_verified %}<span class="badge ok">WGS84</span>{% else %}<span class="badge">Legacy</span>{% endif %}</td>
+    <td><strong>{{ m.plot_name }}</strong>{% if m.notes %}<div class="muted small">{{ m.notes }}</div>{% endif %}</td>
+    <td class="mono">{{ m.measurement_type or 'area' }}</td>
+    <td>
+      {% if m.measurement_type == 'distance' %}
+        {{ '{:,.2f}'.format(m.distance_m or 0) }} m
+      {% elif m.measurement_type == 'height' %}
+        Δ {{ '{:,.3f}'.format(m.elevation_diff_m or 0) }} m
+      {% elif m.measurement_type == 'volume' %}
+        Net {{ '{:,.2f}'.format(m.volume_net_m3 or 0) }} m³
+      {% else %}
+        {{ '{:,.2f}'.format(m.area_sqm or 0) }} m² ({{ '{:,.4f}'.format(m.area_hectares or 0) }} ha)
+      {% endif %}
+    </td>
+    <td class="small muted">
+      {% if m.measurement_type == 'volume' %}
+        Cut {{ '{:,.1f}'.format(m.volume_cut_m3 or 0) }} / Fill {{ '{:,.1f}'.format(m.volume_fill_m3 or 0) }} m³
+        {% if m.reference_plane %}<div>{{ m.reference_plane }}</div>{% endif %}
+      {% elif m.measurement_type == 'height' %}
+        Horiz {{ '{:,.2f}'.format(m.distance_m or 0) }} m
+      {% elif m.perimeter_m is not none %}
+        Perimeter {{ '{:,.2f}'.format(m.perimeter_m) }} m &middot; {{ '{:,.4f}'.format(m.area_acres or 0) }} ac
+      {% else %}-{% endif %}
+    </td>
+    <td>{% if m.server_verified %}<span class="badge ok">Server</span>{% else %}<span class="badge">Legacy</span>{% endif %}</td>
     <td class="small muted">{{ m.created_at }}</td>
     <td>
-      <form class="inline" method="post" action="{{ url_for('delete_measurement', project_id=project_id, measurement_id=m.id) }}"
-            onsubmit="return confirm('Delete this measurement?')">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn danger small" type="submit">Delete</button>
-      </form>
+      <div class="row">
+        <button class="btn secondary small edit-m-btn" type="button"
+                data-id="{{ m.id }}" data-name="{{ m.plot_name }}" data-notes="{{ m.notes or '' }}">Edit</button>
+        <form class="inline" method="post" action="{{ url_for('delete_measurement', project_id=project_id, measurement_id=m.id) }}"
+              onsubmit="return confirm('Delete this measurement?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn danger small" type="submit">Delete</button>
+        </form>
+      </div>
     </td>
   </tr>
   {% endfor %}
 </table></div>
 {% else %}
-<div class="card"><p class="muted" style="margin:0">No measurements saved yet. Open the map viewer, draw a polygon around a plot, and save it.</p></div>
+<div class="card"><p class="muted" style="margin:0">No measurements saved yet. Open the 2D Mapping workspace to measure areas, distances, heights, or stockpile volumes.</p></div>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.edit-m-btn').forEach(btn => btn.addEventListener('click', async () => {
+  const name = prompt('Measurement name:', btn.dataset.name);
+  if (name === null || !name.trim()) return;
+  const notes = prompt('Notes (optional):', btn.dataset.notes);
+  if (notes === null) return;
+  const r = await window.apiFetch('/api/measurements/{{ project_id }}/' + btn.dataset.id, {
+    method: 'PATCH', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({plot_name: name.trim(), notes: notes.trim()})
+  });
+  const d = await r.json();
+  if (d.ok) location.reload(); else alert(d.message || 'Update failed');
+}));
+</script>
 {% endblock %}

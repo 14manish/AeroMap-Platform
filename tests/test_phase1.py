@@ -153,7 +153,7 @@ def test_legacy_sqlite_migration_preserves_data_and_backs_up(tmp_path, monkeypat
 
     db_mod.init_db()
     # Backup created
-    assert list((tmp_path / "db" / "backups").glob("users_pre_v2_*.db"))
+    assert list((tmp_path / "db" / "backups").glob(f"users_pre_v{db_mod.LATEST_SCHEMA_VERSION}_*.db"))
 
     with db_mod.db() as c:
         proj = c.execute("SELECT owner_id, status, project_name FROM projects WHERE id=1").fetchone()

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import config
 
-LATEST_SCHEMA_VERSION = 2
+LATEST_SCHEMA_VERSION = 3
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -178,6 +178,46 @@ CREATE TABLE IF NOT EXISTS upload_sessions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS annotations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    feature_type TEXT DEFAULT 'marker',
+    geojson TEXT NOT NULL,
+    color TEXT DEFAULT '#0ea5e9',
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS gis_layers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    layer_type TEXT NOT NULL DEFAULT 'geojson',
+    geojson TEXT NOT NULL,
+    style_json TEXT DEFAULT '{}',
+    visible INTEGER DEFAULT 1,
+    source_filename TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS contour_sets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_asset_id INTEGER REFERENCES project_assets(id) ON DELETE SET NULL,
+    interval_m REAL NOT NULL,
+    major_every INTEGER DEFAULT 5,
+    min_elev REAL,
+    max_elev REAL,
+    feature_count INTEGER DEFAULT 0,
+    geojson_path TEXT NOT NULL,
+    crs TEXT DEFAULT 'EPSG:4326',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 INDEXES_SCHEMA = """
@@ -190,6 +230,9 @@ CREATE INDEX IF NOT EXISTS idx_task_logs_task ON task_logs(task_id, id);
 CREATE INDEX IF NOT EXISTS idx_assets_project ON project_assets(project_id, asset_type);
 CREATE INDEX IF NOT EXISTS idx_measurements_project ON measurements(project_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_annotations_project ON annotations(project_id);
+CREATE INDEX IF NOT EXISTS idx_gis_layers_project ON gis_layers(project_id);
+CREATE INDEX IF NOT EXISTS idx_contour_sets_project ON contour_sets(project_id);
 """
 
 # Additive columns for upgrading legacy databases safely
@@ -238,9 +281,19 @@ ADDITIVE_COLUMNS = {
     "measurements": [
         ("measurement_type", "TEXT DEFAULT 'area'"),
         ("perimeter_m", "REAL"),
+        ("distance_m", "REAL"),
+        ("volume_cut_m3", "REAL"),
+        ("volume_fill_m3", "REAL"),
+        ("volume_net_m3", "REAL"),
+        ("elevation_min", "REAL"),
+        ("elevation_max", "REAL"),
+        ("elevation_diff_m", "REAL"),
+        ("reference_plane", "TEXT"),
+        ("source_asset_id", "INTEGER"),
         ("notes", "TEXT"),
         ("crs", "TEXT DEFAULT 'EPSG:4326'"),
         ("server_verified", "INTEGER DEFAULT 0"),
+        ("updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
     ],
 }
 

@@ -39,6 +39,8 @@ from security import (
     validate_csrf,
 )
 from task_queue import register_raster_asset, task_queue
+from gis_routes import gis_bp
+from terrain_analysis import compute_terrain_summary, read_dem_grid
 
 # ==========================================
 # FLASK CONFIGURATION
@@ -56,6 +58,7 @@ init_db()
 
 app.jinja_env.globals["csrf_token"] = get_csrf_token
 app.jinja_env.globals["app_caps"] = capabilities
+app.register_blueprint(gis_bp)
 
 
 @app.before_request
@@ -1461,13 +1464,41 @@ def api_import_dem(project_id):
     file.save(tmp_path)
 
     if not (capabilities()["rasterio"] and capabilities()["mercantile"]):
+        try:
+            arr, _tr, crs_str, _nd = read_dem_grid(tmp_path)
+            summary = compute_terrain_summary(tmp_path)
+        except Exception as exc:
+            tmp_path.unlink(missing_ok=True)
+            return jsonify({"ok": False, "message": f"Invalid DEM GeoTIFF: {exc}"}), 400
         dest = asset_dir / f"{dem_kind}_{uuid.uuid4().hex[:6]}.tif"
         tmp_path.replace(dest)
-        aid = register_raster_asset(project_id, None, dem_kind, f"Imported {dem_kind.upper()}", dest)
+        stats = {
+            "min": summary["elevation_m"]["min"],
+            "max": summary["elevation_m"]["max"],
+            "mean": summary["elevation_m"]["mean"],
+            "std": summary["elevation_m"]["std"],
+        }
+        with db() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO project_assets (
+                    project_id, task_id, asset_type, name, file_path, file_size, mime_type,
+                    crs, bounds_json, width, height, stats_json
+                )
+                VALUES (?, NULL, ?, ?, ?, ?, 'image/tiff', ?, ?, ?, ?, ?)
+                """,
+                (
+                    project_id, dem_kind, f"Imported {dem_kind.upper()}", str(dest),
+                    int(dest.stat().st_size), crs_str, json.dumps(summary["bounds"]),
+                    int(arr.shape[1]), int(arr.shape[0]), json.dumps(stats),
+                ),
+            )
+            aid = int(cur.lastrowid)
         return jsonify({
             "ok": True,
             "asset_id": aid,
-            "warning": "GeoTIFF saved, but rasterio/mercantile are not installed to generate elevation tiles or statistics.",
+            "info": {"crs": crs_str, "bounds": summary["bounds"], "stats": stats},
+            "warning": "GeoTIFF validated and ready for Terrain Analysis, profiles, contours & volume (install rasterio/mercantile to also build XYZ tiles).",
         }), 201
 
     try:
@@ -1517,6 +1548,22 @@ def map_viewer(project_id=None):
         return "Project Not Found", 404
     info = load_ortho_info(project_id) if selected_project else None
     layers = load_project_layers(project_id) if selected_project else []
+    dems = []
+    contours = []
+    if selected_project:
+        with db() as conn:
+            dems = [
+                dict(r) for r in conn.execute(
+                    "SELECT id, asset_type, name, crs, bounds_json FROM project_assets WHERE project_id=? AND asset_type IN ('dsm','dtm') ORDER BY id DESC",
+                    (project_id,),
+                ).fetchall()
+            ]
+            contours = [
+                dict(r) for r in conn.execute(
+                    "SELECT id, interval_m, feature_count, min_elev, max_elev, created_at FROM contour_sets WHERE project_id=? ORDER BY id DESC",
+                    (project_id,),
+                ).fetchall()
+            ]
     return render_template(
         "map_viewer.html",
         projects=all_projects,
@@ -1526,6 +1573,8 @@ def map_viewer(project_id=None):
         min_zoom=info["min_zoom"] if info else None,
         max_zoom=info["max_zoom"] if info else None,
         layers=layers,
+        dems=dems,
+        contours=contours,
     )
 
 
@@ -1547,7 +1596,9 @@ def api_measurements(project_id):
         rows = conn.execute(
             """
             SELECT id, plot_name, measurement_type, area_sqm, area_hectares,
-                   area_acres, perimeter_m, notes, server_verified, coordinates
+                   area_acres, perimeter_m, distance_m, volume_cut_m3, volume_fill_m3,
+                   volume_net_m3, elevation_min, elevation_max, elevation_diff_m,
+                   reference_plane, notes, server_verified, coordinates
             FROM measurements
             WHERE project_id=?
             ORDER BY id
@@ -1563,6 +1614,14 @@ def api_measurements(project_id):
             "area_hectares": r["area_hectares"],
             "area_acres": r["area_acres"],
             "perimeter_m": r["perimeter_m"],
+            "distance_m": r["distance_m"],
+            "volume_cut_m3": r["volume_cut_m3"],
+            "volume_fill_m3": r["volume_fill_m3"],
+            "volume_net_m3": r["volume_net_m3"],
+            "elevation_min": r["elevation_min"],
+            "elevation_max": r["elevation_max"],
+            "elevation_diff_m": r["elevation_diff_m"],
+            "reference_plane": r["reference_plane"],
             "notes": r["notes"] or "",
             "server_verified": bool(r["server_verified"]),
             "coordinates": json.loads(r["coordinates"] or "[]"),
@@ -1579,8 +1638,9 @@ def view_measurements(project_id):
             return "Project Not Found", 404
         rows = conn.execute(
             """
-            SELECT id, plot_name, area_sqm, area_hectares, area_acres,
-                   perimeter_m, server_verified, created_at
+            SELECT id, plot_name, measurement_type, area_sqm, area_hectares, area_acres,
+                   perimeter_m, distance_m, volume_cut_m3, volume_fill_m3, volume_net_m3,
+                   elevation_diff_m, reference_plane, notes, server_verified, created_at
             FROM measurements
             WHERE project_id=?
             ORDER BY id DESC

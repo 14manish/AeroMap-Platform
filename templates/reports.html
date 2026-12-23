@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Survey Reports - AeroMap AI{% endblock %}
+{% block topbar_title %}Professional Survey Reports{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:.9rem">
+  <h1>Survey Reports</h1>
+  <select id="proj-select" style="width:240px">
+    <option value="">Choose a project...</option>
+    {% for p in projects %}
+    <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+{% if not selected_project %}
+  <div class="card"><p class="muted" style="margin:0">Select a project above to generate branded, customizable survey reports with real project stats, measurements, GCP RMSE, and limitations.</p></div>
+{% else %}
+  <div class="card">
+    <h2>Generate Branded Survey Report</h2>
+    <p class="muted small">Reports pull live data directly from the database (never fabricated values). Preview in-browser or print directly to PDF; native ReportLab PDF downloads when installed.</p>
+    <form id="rep-form">
+      <div class="grid cols-3">
+        <div><label for="r-title">Report Title</label><input id="r-title" name="title" type="text" value="{{ selected_project.project_name }} — Survey Report"></div>
+        <div><label for="r-company">Company Name</label><input id="r-company" name="company_name" type="text" value="AeroMap AI Survey"></div>
+        <div><label for="r-info">Company Info</label><input id="r-info" name="company_info" type="text" placeholder="Address / Phone / Email"></div>
+        <div><label for="r-prep">Prepared By</label><input id="r-prep" name="prepared_by" type="text" value="{{ session.username }}"></div>
+        <div><label for="r-rev">Reviewed By</label><input id="r-rev" name="reviewed_by" type="text"></div>
+        <div><label for="r-logo">Company Logo (PNG/JPG)</label><input id="r-logo" name="logo" type="file" accept=".png,.jpg,.jpeg"></div>
+      </div>
+      <label for="r-lim">Survey Limitations</label>
+      <textarea id="r-lim" name="limitations" rows="2" placeholder="Leave blank to include standard photogrammetry & GCP accuracy disclaimer."></textarea>
+      <label for="r-rem">Remarks</label>
+      <textarea id="r-rem" name="remarks" rows="2"></textarea>
+      <div class="row" style="margin-top:.75rem">
+        <button class="btn small" type="submit">Generate Report</button>
+        <span class="small muted" id="rep-msg"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Generated Reports ({{ reports|length }})</h2>
+    {% if reports %}
+    <div class="table-wrap"><table>
+      <tr><th>Title</th><th>Company</th><th>Prepared By</th><th>Created</th><th>Actions</th></tr>
+      {% for r in reports %}
+      <tr>
+        <td><strong>{{ r.title }}</strong></td>
+        <td>{{ r.company_name or '-' }}</td>
+        <td>{{ r.prepared_by or '-' }}</td>
+        <td class="small muted">{{ r.created_at }}</td>
+        <td>
+          <div class="row">
+            <a class="btn small" target="_blank" href="{{ url_for('survey_bp.api_report_preview', project_id=selected_project.id, report_id=r.id) }}">Preview / Print PDF</a>
+            <a class="btn secondary small" href="{{ url_for('survey_bp.api_report_pdf', project_id=selected_project.id, report_id=r.id) }}">PDF</a>
+            <button class="btn danger small del-rep-btn" type="button" data-id="{{ r.id }}">Delete</button>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+      <p class="muted small" style="margin:0">No reports generated yet.</p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  document.getElementById('proj-select').addEventListener('change', e => {
+    location.href = e.target.value ? '/reports/' + e.target.value : '/reports';
+  });
+  {% if selected_project %}
+  const PID = {{ selected_project.id }};
+  document.getElementById('rep-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('rep-msg');
+    msg.textContent = 'Building report...';
+    const r = await window.apiFetch(`/api/projects/${PID}/reports`, {method: 'POST', body: new FormData(e.target)});
+    const d = await r.json();
+    if (d.ok) { msg.textContent = 'Generated!'; setTimeout(() => location.reload(), 500); }
+    else msg.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+  document.querySelectorAll('.del-rep-btn').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Delete this report?')) return;
+    await window.apiFetch(`/api/projects/${PID}/reports/${b.dataset.id}`, {method: 'DELETE'});
+    location.reload();
+  }));
+  {% endif %}
+})();
+</script>
+{% endblock %}

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import config
 
-LATEST_SCHEMA_VERSION = 3
+LATEST_SCHEMA_VERSION = 4
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -218,6 +218,65 @@ CREATE TABLE IF NOT EXISTS contour_sets (
     crs TEXT DEFAULT 'EPSG:4326',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS ground_control_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    point_type TEXT NOT NULL DEFAULT 'gcp' CHECK(point_type IN ('gcp', 'checkpoint')),
+    crs TEXT DEFAULT 'EPSG:4326',
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    z REAL NOT NULL,
+    lat REAL,
+    lon REAL,
+    h_accuracy_m REAL,
+    v_accuracy_m REAL,
+    rtk_ppk_flag TEXT DEFAULT 'none',
+    survey_method TEXT,
+    measured_x REAL,
+    measured_y REAL,
+    measured_z REAL,
+    residual_x REAL,
+    residual_y REAL,
+    residual_z REAL,
+    notes TEXT,
+    image_marks_json TEXT DEFAULT '[]',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS survey_comparisons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    base_asset_id INTEGER REFERENCES project_assets(id) ON DELETE SET NULL,
+    compare_asset_id INTEGER REFERENCES project_assets(id) ON DELETE SET NULL,
+    change_threshold_m REAL DEFAULT 0.25,
+    stats_json TEXT NOT NULL,
+    diff_png_path TEXT,
+    bounds_json TEXT,
+    crs TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS survey_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    company_name TEXT,
+    company_info TEXT,
+    logo_path TEXT,
+    remarks TEXT,
+    limitations TEXT,
+    prepared_by TEXT,
+    reviewed_by TEXT,
+    config_json TEXT DEFAULT '{}',
+    html_path TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 INDEXES_SCHEMA = """
@@ -233,6 +292,9 @@ CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_annotations_project ON annotations(project_id);
 CREATE INDEX IF NOT EXISTS idx_gis_layers_project ON gis_layers(project_id);
 CREATE INDEX IF NOT EXISTS idx_contour_sets_project ON contour_sets(project_id);
+CREATE INDEX IF NOT EXISTS idx_gcp_project ON ground_control_points(project_id);
+CREATE INDEX IF NOT EXISTS idx_comparisons_project ON survey_comparisons(project_id);
+CREATE INDEX IF NOT EXISTS idx_reports_project ON survey_reports(project_id);
 """
 
 # Additive columns for upgrading legacy databases safely

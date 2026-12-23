@@ -2,6 +2,14 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 4 — Professional Survey Features
+- **Database (`db.py`):** Safe additive SQLite schema v4 migration (auto pre-v4 backup) adding `ground_control_points`, `survey_comparisons`, and `survey_reports` with indexes.
+- **GCP & Accuracy (`survey_accuracy.py`):** Added CSV & ODM `gcp_list.txt` import/export (including image pixel marks), GeoJSON export, `pyproj` WGS84 projection, exact RMSE (X/Y/XY/Z/3D) + ASPRS NSSDA 95% confidence metrics, and honest accuracy tier separation (`unverified_estimated`, `gcp_fit_only`, `independently_verified_checkpoints`).
+- **Survey Comparison (`survey_comparison.py`):** Strict CRS-aligned multi-date DEM differencing (refuses zero overlap), cut/fill/net volume change, thresholded changed area stats, and diverging blue/white/red RGBA overlay PNG rendering.
+- **Branded Reports (`report_generator.py`):** Self-contained print-ready HTML survey report pulling strictly live project, image, task, asset, measurement, GCP RMSE, comparison, limitations, branding/logo, and signature data; optional ReportLab PDF endpoint.
+- **Blueprint & UI (`survey_routes.py`, `gcp.html`, `compare.html`, `reports.html`, `base.html`):** Added `/gcp`, `/compare` (with interactive swipe slider), and `/reports` pages and full REST APIs with CSRF and ownership checks.
+- **Tests:** Added `tests/test_phase4.py` (3 analytical & HTTP integration tests). Verified 20/20 passing across Phases 1–4 with 0 warnings.
+
 ### Phase 3 — 3D Reconstruction & Point Cloud Viewers
 - **3D Mesh Engine (`mesh_processor.py`):** Added strict inspection & parsing for OBJ, PLY (ASCII & binary_little_endian), GLB, and GLTF (real vertex/face/UV/normal counts, bounding box, surface area), plus pure-Python conversions (`OBJ ↔ PLY`, `OBJ/PLY → spec-compliant glTF 2.0 binary .glb` with computed normals).
 - **Point Cloud Engine (`pointcloud_processor.py`):** Added binary LAS 1.0–1.4 header & point reader (formats 0–3, 6–8, RGB, ASPRS classes, GeoKey VLR CRS extraction), LAZ compressed header inspection (honestly requires `laspy[lazrs]` to stream points), PLY/XYZ point readers, stride decimation, server-side 3D bbox clipping, compact `AMPC` binary streaming format for GPU WebGL, and PLY/XYZ exports.

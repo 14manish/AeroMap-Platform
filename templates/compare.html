@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Compare Surveys - AeroMap AI{% endblock %}
+{% block topbar_title %}Survey Comparison &amp; Change Detection{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:.9rem">
+  <h1>Survey Comparison</h1>
+  <select id="proj-select" style="width:240px">
+    <option value="">Choose a project...</option>
+    {% for p in projects %}
+    <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+{% if not selected_project %}
+  <div class="card"><p class="muted" style="margin:0">Select a project above to compare two aligned DSM/DTM surveys and compute elevation/volume differences.</p></div>
+{% elif dems|length < 2 %}
+  <div class="card"><p class="muted" style="margin:0">At least <strong>2 DSM/DTM assets</strong> are required for change detection. <a href="{{ url_for('gis.terrain_page', project_id=selected_project.id) }}">Import another DEM</a> or run a second survey task.</p></div>
+{% else %}
+  <div class="card">
+    <h2>Run Aligned Elevation &amp; Volume Comparison</h2>
+    <p class="muted small">Rasters are automatically aligned into the Base DEM's CRS &amp; grid before differencing (Compare − Base). Blue = cut/lowered, Red = fill/raised.</p>
+    <form id="cmp-form">
+      <div class="grid cols-4">
+        <div><label for="c-name">Comparison name</label><input id="c-name" type="text" placeholder="e.g. Oct vs Dec Progress"></div>
+        <div><label for="c-base">Base DEM (Before)</label><select id="c-base">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }} ({{ d.asset_type|upper }})</option>{% endfor %}</select></div>
+        <div><label for="c-cmp">Compare DEM (After)</label><select id="c-cmp">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }} ({{ d.asset_type|upper }})</option>{% endfor %}</select></div>
+        <div><label for="c-thr">Change threshold (m)</label><input id="c-thr" type="number" step="0.05" min="0.01" value="0.25"></div>
+      </div>
+      <div class="row" style="margin-top:.75rem">
+        <button class="btn small" type="submit">Compute Comparison</button>
+        <span class="small muted" id="cmp-msg"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Interactive Swipe / Side-by-Side Comparison</h2>
+    <div class="row" style="margin-bottom:.5rem">
+      <label for="swipe-slider" class="small" style="margin:0">Swipe Divider: <span id="swipe-val">50%</span></label>
+      <input type="range" id="swipe-slider" min="0" max="100" value="50" style="width:220px">
+      <button class="btn secondary small" id="btn-load-swipe" type="button">Load Selected DEMs</button>
+    </div>
+    <div style="position:relative;height:320px;background:#0c141d;border-radius:6px;overflow:hidden">
+      <img id="img-base" alt="Base DEM" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
+      <img id="img-cmp" alt="Compare DEM" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;clip-path:inset(0 50% 0 0)">
+    </div>
+  </div>
+{% endif %}
+
+{% if selected_project and comparisons %}
+<div class="card">
+  <h2>Saved Comparisons ({{ comparisons|length }})</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Overlap Area</th><th>Changed Area</th><th>Fill / Cut / Net (m³)</th><th>Diff Map</th><th></th></tr>
+    {% for c in comparisons %}
+    <tr>
+      <td><strong>{{ c.name }}</strong><div class="muted small">{{ c.crs }} &middot; thr {{ c.change_threshold_m }} m</div></td>
+      <td>{{ '{:,.1f}'.format(c.stats.overlap_area_sqm) }} m²</td>
+      <td>{{ '{:,.1f}'.format(c.stats.changed_area_sqm) }} m² ({{ c.stats.changed_pct }}%)</td>
+      <td class="mono small">+{{ '{:,.1f}'.format(c.stats.volume_fill_m3) }} / -{{ '{:,.1f}'.format(c.stats.volume_cut_m3) }} / net {{ '{:,.1f}'.format(c.stats.volume_net_m3) }}</td>
+      <td><a target="_blank" href="{{ url_for('survey_bp.api_comparison_overlay', project_id=selected_project.id, cid=c.id) }}"><img src="{{ url_for('survey_bp.api_comparison_overlay', project_id=selected_project.id, cid=c.id) }}" alt="diff" style="height:44px;border:1px solid var(--line);border-radius:4px"></a></td>
+      <td><button class="btn danger small del-cmp-btn" type="button" data-id="{{ c.id }}">Delete</button></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  document.getElementById('proj-select').addEventListener('change', e => {
+    location.href = e.target.value ? '/compare/' + e.target.value : '/compare';
+  });
+  {% if selected_project %}
+  const PID = {{ selected_project.id }};
+  document.getElementById('cmp-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('cmp-msg');
+    msg.textContent = 'Aligning DEMs & computing differences...';
+    const r = await window.apiFetch(`/api/projects/${PID}/comparisons`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        name: document.getElementById('c-name').value,
+        base_asset_id: parseInt(document.getElementById('c-base').value, 10),
+        compare_asset_id: parseInt(document.getElementById('c-cmp').value, 10),
+        change_threshold_m: parseFloat(document.getElementById('c-thr').value) || 0.25,
+      })
+    });
+    const d = await r.json();
+    if (d.ok) { msg.textContent = 'Done!'; setTimeout(() => location.reload(), 500); }
+    else msg.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+
+  const slider = document.getElementById('swipe-slider');
+  const imgCmp = document.getElementById('img-cmp');
+  slider?.addEventListener('input', () => {
+    document.getElementById('swipe-val').textContent = slider.value + '%';
+    imgCmp.style.clipPath = `inset(0 ${100 - slider.value}% 0 0)`;
+  });
+  document.getElementById('btn-load-swipe')?.addEventListener('click', () => {
+    const b = document.getElementById('c-base').value;
+    const c = document.getElementById('c-cmp').value;
+    document.getElementById('img-base').src = `/api/projects/${PID}/terrain/overlay/${b}/elevation_class?t=${Date.now()}`;
+    imgCmp.src = `/api/projects/${PID}/terrain/overlay/${c}/elevation_class?t=${Date.now()}`;
+  });
+
+  document.querySelectorAll('.del-cmp-btn').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Delete this comparison?')) return;
+    await window.apiFetch(`/api/projects/${PID}/comparisons/${b.dataset.id}`, {method: 'DELETE'});
+    location.reload();
+  }));
+  {% endif %}
+})();
+</script>
+{% endblock %}

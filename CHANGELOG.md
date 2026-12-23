@@ -2,6 +2,14 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 5 — Production Infrastructure, RBAC & Docker Deployment
+- **Database (`db.py`):** Safe additive SQLite schema v5 migration (auto pre-v5 backup) adding `organizations` (seeds Default Organization), `system_settings`, `notifications`, plus org/active/sharing columns on `users` and `projects`.
+- **RBAC (`rbac.py`, `admin_routes.py`, `admin.html`, `settings.html`, `app.py`):** Implemented 7 enterprise roles (`super_admin`, `admin`, `survey_engineer`, `drone_pilot`, `gis_analyst`, `viewer`, `client`), permission matrix & decorators, auto `super_admin` for first signup, `/admin` & `/settings` UIs, `/api/health` public probe, `/api/system/status`, organizations CRUD, user management, audit log viewer, and notifications API.
+- **Object Storage (`storage_backend.py`):** Unified `LocalStorageBackend` (with path-traversal guards) and `S3StorageBackend` (MinIO/S3 via `boto3`).
+- **PostgreSQL/PostGIS & Celery (`models_pg.py`, `scripts/migrate_sqlite_to_pg.py`, `celery_app.py`):** Added SQLAlchemy 2.0 + GeoAlchemy2 ORM schema, safe non-destructive SQLite→PostgreSQL CLI migration (`--dry-run` verified), and Celery/Redis worker config.
+- **Deployment Package (`Dockerfile`, `docker-compose.yml`, `nginx/nginx.conf`, `.env.example`, `scripts/backup.sh`, `scripts/backup.ps1`, `INSTALLATION.md`):** Complete 7-service Docker Compose stack with health checks, Nginx 2G upload proxy, env template (no real secrets), backup scripts, and installation docs.
+- **Tests:** Added `tests/test_phase5.py` (3 tests). Verified 23/23 passing across Phases 1–5 with 0 warnings.
+
 ### Phase 4 — Professional Survey Features
 - **Database (`db.py`):** Safe additive SQLite schema v4 migration (auto pre-v4 backup) adding `ground_control_points`, `survey_comparisons`, and `survey_reports` with indexes.
 - **GCP & Accuracy (`survey_accuracy.py`):** Added CSV & ODM `gcp_list.txt` import/export (including image pixel marks), GeoJSON export, `pyproj` WGS84 projection, exact RMSE (X/Y/XY/Z/3D) + ASPRS NSSDA 95% confidence metrics, and honest accuracy tier separation (`unverified_estimated`, `gcp_fit_only`, `independently_verified_checkpoints`).

@@ -60,6 +60,14 @@
         <a href="{{ url_for('upload') }}" class="{% if request.endpoint == 'upload' %}active{% endif %}">
           <i class="ico">↑</i><span class="nav-label">Quick Upload</span>
         </a>
+        {% if session.role in ('super_admin', 'admin') %}
+        <a href="{{ url_for('admin_bp.admin_page') }}" class="{% if request.endpoint == 'admin_bp.admin_page' %}active{% endif %}">
+          <i class="ico">⚿</i><span class="nav-label">Administration</span>
+        </a>
+        {% endif %}
+        <a href="{{ url_for('admin_bp.settings_page') }}" class="{% if request.endpoint == 'admin_bp.settings_page' %}active{% endif %}">
+          <i class="ico">☰</i><span class="nav-label">Settings</span>
+        </a>
       </nav>
     </aside>
 

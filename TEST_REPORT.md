@@ -6,24 +6,27 @@
 
 ---
 
-## Phase 4 Combined Verification Run (`tests/test_phase1.py` – `tests/test_phase4.py`)
+## Phase 5 Combined Verification Run (`tests/test_phase1.py` – `tests/test_phase5.py`)
 
-**Command:** `python -m pytest -v tests/test_phase1.py tests/test_phase2.py tests/test_phase3.py tests/test_phase4.py`  
-**Result:** **20 passed, 0 failed, 0 warnings** (171.27s)
+**Command:** `python -m pytest -v tests/test_phase1.py tests/test_phase2.py tests/test_phase3.py tests/test_phase4.py tests/test_phase5.py`  
+**Result:** **23 passed, 0 failed, 0 warnings** (173.90s)
 
-### Phase 4 Test Cases (`tests/test_phase4.py`)
+### Phase 5 Test Cases (`tests/test_phase5.py`)
 
 | Test | What It Verified | Result |
 |---|---|---|
-| `test_gcp_import_export_and_rmse_nssda` | Analytical checkpoint RMSE (`XY=0.05`, `Z=0.02`, `3D=hypot(0.05,0.02)`), NSSDA 95% (`1.7308*RMSE_xy`, `1.96*RMSE_z`), verification tiers (`unverified_estimated`, `gcp_fit_only`, `independently_verified_checkpoints`), ODM `gcp_list.txt` & CSV import/export, GeoJSON export | PASSED |
-| `test_survey_comparison_analytical_cut_fill_and_non_overlap` | Aligned multi-date DEM differencing: `+300 m³` fill, `-200 m³` cut, `+100 m³` net, `100 m²` raised / `100 m²` lowered, diverging blue/white/red PNG, zero-overlap rejection | PASSED |
-| `test_phase4_http_gcp_compare_reports_and_isolation` | `/gcp`, `/compare`, `/reports` pages; 2-DEM import; GCP creation + real DEM Z residual check; ODM/CSV/GeoJSON exports; comparison PNG overlay; branded HTML report with embedded base64 logo & real DB values; cross-user 404 ownership isolation | PASSED |
+| `test_rbac_matrix_and_storage_backend` | All 7 enterprise roles & permission checks, legacy `user` normalization, `LocalStorageBackend` CRUD/usage/health & path traversal rejection | PASSED |
+| `test_pg_models_docker_compose_and_migration_dry_run` | `models_pg.py` SQLAlchemy + GeoAlchemy2 metadata validity, `docker-compose.yml` YAML & 7 services (`web`, `worker`, `db`, `redis`, `minio`, `nodeodm`, `nginx`), `migrate_sqlite_to_pg.py --dry-run` | PASSED |
+| `test_phase5_http_rbac_admin_settings_health` | Public `/api/health` (`schema_version=5`), first signup auto-promoted to `super_admin`, org CRUD, user creation & role change, audit logs, settings save/read, non-admin 403 enforcement | PASSED |
 
 ### Regression Suites
 - Phase 1: **9/9** passed
 - Phase 2: **5/5** passed
 - Phase 3: **3/3** passed
+- Phase 4: **3/3** passed
 
 ## Not Yet Runtime-Tested (Environment Constraints)
-- **Native ReportLab PDF download** — `reportlab` is not installed in this offline sandbox; HTML Print-to-PDF preview works natively and the PDF route returns HTTP 503 with exact install instructions.
-- Previously noted constraints remain: `rasterio`, `mercantile`, `openpyxl`, `pymavlink`, `laspy[lazrs]`, and Docker daemon are unavailable in this sandbox.
+- **Live Docker Compose stack (`docker compose up`)** — Docker daemon inaccessible inside the sandbox; `docker-compose.yml` YAML and service definitions verified statically.
+- **Live PostgreSQL/PostGIS & MinIO servers** — Tested ORM metadata, `--dry-run` migration CLI, and local storage adapter; live networked runs require Docker stack.
+- **GitHub push** — `origin` points to `https://github.com/14manish/AeroMap-Platform.git`, but cached Windows GitHub credentials belong to `Wsgpl` (HTTP 403).
+- Previously noted constraints remain: `rasterio`, `mercantile`, `reportlab`, `openpyxl`, `pymavlink`, `laspy[lazrs]`.

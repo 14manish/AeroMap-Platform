@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import config
 
-LATEST_SCHEMA_VERSION = 4
+LATEST_SCHEMA_VERSION = 5
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -261,6 +261,31 @@ CREATE TABLE IF NOT EXISTS survey_comparisons (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS organizations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    slug TEXT NOT NULL UNIQUE,
+    storage_quota_mb INTEGER DEFAULT 10240,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    level TEXT DEFAULT 'info',
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    is_read INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS survey_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -295,12 +320,15 @@ CREATE INDEX IF NOT EXISTS idx_contour_sets_project ON contour_sets(project_id);
 CREATE INDEX IF NOT EXISTS idx_gcp_project ON ground_control_points(project_id);
 CREATE INDEX IF NOT EXISTS idx_comparisons_project ON survey_comparisons(project_id);
 CREATE INDEX IF NOT EXISTS idx_reports_project ON survey_reports(project_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, id DESC);
 """
 
 # Additive columns for upgrading legacy databases safely
 ADDITIVE_COLUMNS = {
     "users": [
-        ("role", "TEXT DEFAULT 'user'"),
+        ("role", "TEXT DEFAULT 'survey_engineer'"),
+        ("organization_id", "INTEGER REFERENCES organizations(id) ON DELETE SET NULL"),
+        ("is_active", "INTEGER DEFAULT 1"),
         ("created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
     ],
     "projects": [
@@ -312,6 +340,8 @@ ADDITIVE_COLUMNS = {
         ("boundary_geojson", "TEXT"),
         ("archived", "INTEGER DEFAULT 0"),
         ("area_sqm", "REAL"),
+        ("organization_id", "INTEGER REFERENCES organizations(id) ON DELETE SET NULL"),
+        ("shared_with_org", "INTEGER DEFAULT 0"),
         ("updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
         ("owner_id", "INTEGER REFERENCES users(id) ON DELETE CASCADE"),
     ],
@@ -432,6 +462,18 @@ def init_db(recover_interrupted: bool = True):
                 "UPDATE projects SET owner_id=? WHERE owner_id IS NULL",
                 (user_rows[0][0],),
             )
+
+        # Seed default organization & system settings idempotently
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO organizations (name, slug, storage_quota_mb)
+            VALUES ('Default Organization', 'default', 51200)
+            """
+        )
+        default_org = conn.execute("SELECT id FROM organizations WHERE slug='default'").fetchone()
+        if default_org:
+            conn.execute("UPDATE users SET organization_id=? WHERE organization_id IS NULL", (default_org[0],))
+            conn.execute("UPDATE projects SET organization_id=? WHERE organization_id IS NULL", (default_org[0],))
 
         # Seed default Local Docker ODM processing node idempotently
         has_docker = conn.execute(

@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Administration - AeroMap AI{% endblock %}
+{% block topbar_title %}Enterprise Administration &amp; RBAC{% endblock %}
+{% block content %}
+<h1>Administration</h1>
+
+<div class="grid cols-4" style="margin-bottom:1rem">
+  <div class="card stat"><div class="label">Users</div><b>{{ users|length }}</b></div>
+  <div class="card stat"><div class="label">Organizations</div><b>{{ orgs|length }}</b></div>
+  <div class="card stat"><div class="label">Storage Backend</div><b style="font-size:1.15rem">{{ storage_health.backend|upper }}</b><div class="sub">{{ storage_mb }} MB used</div></div>
+  <div class="card stat"><div class="label">DB Schema</div><b>v{{ schema_version }}</b><div class="sub">{{ queue_info.active_task_ids|length }} active tasks</div></div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Create User</h2>
+    <form id="user-form">
+      <div class="grid cols-2">
+        <div><label for="u-name">Username</label><input id="u-name" type="text" required></div>
+        <div><label for="u-email">Email</label><input id="u-email" type="email" required></div>
+        <div><label for="u-pass">Password (8+ chars)</label><input id="u-pass" type="password" minlength="8" required></div>
+        <div>
+          <label for="u-role">Role</label>
+          <select id="u-role">
+            {% for r in roles %}
+            <option value="{{ r }}">{{ role_labels[r] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <p style="margin-bottom:0"><button class="btn small" type="submit">Add User</button></p>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Organizations</h2>
+    <form id="org-form" class="row" style="margin-bottom:.75rem">
+      <input id="o-name" type="text" placeholder="Organization name" required style="flex:1">
+      <input id="o-quota" type="number" min="100" value="51200" style="width:120px" title="Quota MB">
+      <button class="btn small" type="submit">Add</button>
+    </form>
+    <div class="table-wrap"><table>
+      <tr><th>Name</th><th>Slug</th><th>Users</th><th>Projects</th><th>Quota</th></tr>
+      {% for o in orgs %}
+      <tr><td><strong>{{ o.name }}</strong></td><td class="mono small">{{ o.slug }}</td><td>{{ o.user_count }}</td><td>{{ o.project_count }}</td><td>{{ o.storage_quota_mb }} MB</td></tr>
+      {% endfor %}
+    </table></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Users &amp; Role Assignments</h2>
+  <div class="table-wrap"><table>
+    <tr><th>ID</th><th>User</th><th>Email</th><th>Org</th><th>Role</th><th>Active</th></tr>
+    {% for u in users %}
+    <tr>
+      <td class="mono">#{{ u.id }}</td>
+      <td><strong>{{ u.username }}</strong></td>
+      <td class="small">{{ u.email }}</td>
+      <td class="small">{{ u.org_name or '-' }}</td>
+      <td>
+        <select class="role-sel" data-uid="{{ u.id }}" style="width:170px">
+          {% for r in roles %}
+          <option value="{{ r }}" {% if u.role == r or (u.role == 'user' and r == 'survey_engineer') %}selected{% endif %}>{{ role_labels[r] }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><span class="badge {{ 'ok' if u.is_active else 'Failed' }}">{{ 'Active' if u.is_active else 'Disabled' }}</span></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+
+<div class="card">
+  <h2>Recent Audit Log</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Time</th><th>User</th><th>Action</th><th>Resource</th><th>IP</th></tr>
+    {% for a in audits %}
+    <tr>
+      <td class="small muted mono">{{ a.created_at }}</td>
+      <td class="small">{{ a.username or 'system' }}</td>
+      <td class="mono small">{{ a.action }}</td>
+      <td class="small">{{ a.resource_type or '' }} {{ '#' + a.resource_id if a.resource_id else '' }}</td>
+      <td class="mono small">{{ a.ip_address or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('user-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await window.apiFetch('/api/admin/users', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      username: document.getElementById('u-name').value,
+      email: document.getElementById('u-email').value,
+      password: document.getElementById('u-pass').value,
+      role: document.getElementById('u-role').value,
+    })
+  });
+  const d = await r.json();
+  if (d.ok) location.reload(); else alert(d.message || 'Failed');
+});
+document.getElementById('org-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await window.apiFetch('/api/admin/organizations', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      name: document.getElementById('o-name').value,
+      storage_quota_mb: parseInt(document.getElementById('o-quota').value, 10) || 51200,
+    })
+  });
+  const d = await r.json();
+  if (d.ok) location.reload(); else alert(d.message || 'Failed');
+});
+document.querySelectorAll('.role-sel').forEach(sel => sel.addEventListener('change', async () => {
+  const r = await window.apiFetch('/api/admin/users/' + sel.dataset.uid, {
+    method: 'PATCH', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({role: sel.value})
+  });
+  const d = await r.json();
+  if (!d.ok) alert(d.message || 'Update failed');
+}));
+</script>
+{% endblock %}

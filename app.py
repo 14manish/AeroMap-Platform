@@ -43,6 +43,7 @@ from gis_routes import gis_bp
 from terrain_analysis import compute_terrain_summary, read_dem_grid
 from viewer3d_routes import viewer3d_bp
 from survey_routes import survey_bp
+from admin_routes import admin_bp
 
 # ==========================================
 # FLASK CONFIGURATION
@@ -63,6 +64,7 @@ app.jinja_env.globals["app_caps"] = capabilities
 app.register_blueprint(gis_bp)
 app.register_blueprint(viewer3d_bp)
 app.register_blueprint(survey_bp)
+app.register_blueprint(admin_bp)
 
 
 @app.before_request
@@ -391,9 +393,11 @@ def signup():
             return render_template("signup.html", error="Password must contain at least 8 characters."), 400
         try:
             with db() as conn:
+                user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                assigned_role = "super_admin" if user_count == 0 else "survey_engineer"
                 cur = conn.execute(
-                    "INSERT INTO users (username, email, password, role) VALUES (?, ?, ?, 'survey_engineer')",
-                    (username, email, generate_password_hash(password)),
+                    "INSERT INTO users (username, email, password, role) VALUES (?, ?, ?, ?)",
+                    (username, email, generate_password_hash(password), assigned_role),
                 )
                 uid = int(cur.lastrowid)
         except sqlite3.IntegrityError:

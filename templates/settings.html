@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}System Settings - AeroMap AI{% endblock %}
+{% block topbar_title %}System Settings &amp; Environment{% endblock %}
+{% block content %}
+<h1>System Settings</h1>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Platform Configuration</h2>
+    {% if not is_admin %}
+      <p class="muted small">Read-only view — Administrator privileges required to change global settings.</p>
+    {% endif %}
+    <form id="settings-form">
+      <label for="s-comp">Default Company Name</label>
+      <input id="s-comp" type="text" value="{{ settings.get('default_company_name', 'AeroMap AI Survey') }}" {% if not is_admin %}disabled{% endif %}>
+      <label for="s-crs">Default CRS</label>
+      <input id="s-crs" type="text" value="{{ settings.get('default_crs', 'EPSG:4326') }}" {% if not is_admin %}disabled{% endif %}>
+      <label for="s-disc">Default Survey Disclaimer</label>
+      <textarea id="s-disc" rows="3" {% if not is_admin %}disabled{% endif %}>{{ settings.get('default_report_disclaimer', '') }}</textarea>
+      {% if is_admin %}
+      <p style="margin-bottom:0"><button class="btn small" type="submit">Save Settings</button> <span class="small muted" id="s-msg"></span></p>
+      {% endif %}
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Runtime Environment</h2>
+    <p class="small"><strong>Active Storage Backend:</strong> <code>{{ storage_backend }}</code></p>
+    <p class="small"><strong>Your Role:</strong> <span class="badge">{{ session.role or 'user' }}</span></p>
+    <h3>Library Capabilities</h3>
+    <div class="row">
+      {% for k, ok in caps.items() %}
+      <span class="badge {{ 'ok' if ok else 'Failed' }}">{{ k }}: {{ 'yes' if ok else 'missing' }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Notifications</h2>
+  {% if notifications %}
+    {% for n in notifications %}
+    <div class="list-item row between">
+      <div><strong>{{ n.title }}</strong><div class="small muted">{{ n.message }}</div></div>
+      <span class="small muted">{{ n.created_at }}</span>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="muted small" style="margin:0">No notifications yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('settings-form')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = await window.apiFetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      default_company_name: document.getElementById('s-comp').value,
+      default_crs: document.getElementById('s-crs').value,
+      default_report_disclaimer: document.getElementById('s-disc').value,
+    })
+  });
+  const d = await r.json();
+  document.getElementById('s-msg').textContent = d.ok ? 'Saved!' : (d.error || 'Error');
+});
+</script>
+{% endblock %}

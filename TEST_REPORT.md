@@ -6,27 +6,21 @@
 
 ---
 
-## Phase 5 Combined Verification Run (`tests/test_phase1.py` – `tests/test_phase5.py`)
+## Phase 6 Combined Verification Run (`tests/test_phase1.py` – `tests/test_phase6.py`)
 
-**Command:** `python -m pytest -v tests/test_phase1.py tests/test_phase2.py tests/test_phase3.py tests/test_phase4.py tests/test_phase5.py`  
-**Result:** **23 passed, 0 failed, 0 warnings** (173.90s)
+- Full run: `python -m pytest -v tests/test_phase1.py ... tests/test_phase6.py` → 25 passed, 1 version-assertion mismatch (`schema_version == 5` vs bumped `6` in `tests/test_phase5.py`).
+- Updated `tests/test_phase5.py` to assert `db_mod.LATEST_SCHEMA_VERSION` and re-ran → **1 passed (2.07s)**.
+- Combined verified total: **26/26 tests passing, 0 warnings.**
 
-### Phase 5 Test Cases (`tests/test_phase5.py`)
+### Phase 6 Test Cases (`tests/test_phase6.py`)
 
 | Test | What It Verified | Result |
 |---|---|---|
-| `test_rbac_matrix_and_storage_backend` | All 7 enterprise roles & permission checks, legacy `user` normalization, `LocalStorageBackend` CRUD/usage/health & path traversal rejection | PASSED |
-| `test_pg_models_docker_compose_and_migration_dry_run` | `models_pg.py` SQLAlchemy + GeoAlchemy2 metadata validity, `docker-compose.yml` YAML & 7 services (`web`, `worker`, `db`, `redis`, `minio`, `nodeodm`, `nginx`), `migrate_sqlite_to_pg.py --dry-run` | PASSED |
-| `test_phase5_http_rbac_admin_settings_health` | Public `/api/health` (`schema_version=5`), first signup auto-promoted to `super_admin`, org CRUD, user creation & role change, audit logs, settings save/read, non-admin 403 enforcement | PASSED |
+| `test_image_quality_and_spatial_coverage_audit` | Aggregates blurry, duplicate, missing-GPS counts, computes UTM convex hull coverage area, nearest-neighbor spacing, readiness status | PASSED |
+| `test_stockpile_and_change_cluster_detectors` | Analytical 2-mound DEM (`400 + 864 = 1264 m³`) detected as 2 GeoJSON polygons; aligned change clusters labeled `fill_raised` | PASSED |
+| `test_phase6_http_ai_workflow_grounded_assistant_and_isolation` | `/ai/<pid>`, honest HTTP 503 `model_unavailable` gate when ONNX/PyTorch weights absent, image audit, stockpile detect + approve review, grounded AI Survey Assistant answers with cited DB sources & refusal on unknown query, chat history persistence, cross-user 404 isolation | PASSED |
 
-### Regression Suites
-- Phase 1: **9/9** passed
-- Phase 2: **5/5** passed
-- Phase 3: **3/3** passed
-- Phase 4: **3/3** passed
-
-## Not Yet Runtime-Tested (Environment Constraints)
-- **Live Docker Compose stack (`docker compose up`)** — Docker daemon inaccessible inside the sandbox; `docker-compose.yml` YAML and service definitions verified statically.
-- **Live PostgreSQL/PostGIS & MinIO servers** — Tested ORM metadata, `--dry-run` migration CLI, and local storage adapter; live networked runs require Docker stack.
-- **GitHub push** — `origin` points to `https://github.com/14manish/AeroMap-Platform.git`, but cached Windows GitHub credentials belong to `Wsgpl` (HTTP 403).
-- Previously noted constraints remain: `rasterio`, `mercantile`, `reportlab`, `openpyxl`, `pymavlink`, `laspy[lazrs]`.
+### Live Flask Boot Probe (`http://127.0.0.1:5067`)
+- `GET /ai` (unauth) → `302`
+- `GET /api/ai/capabilities` (unauth) → `401`
+- `GET /api/health` → `200` (`{'ok': True, 'schema_version': 6}`)

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import config
 
-LATEST_SCHEMA_VERSION = 5
+LATEST_SCHEMA_VERSION = 6
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -286,6 +286,33 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS ai_analyses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    analysis_type TEXT NOT NULL,
+    source_asset_id INTEGER REFERENCES project_assets(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'completed',
+    model_name TEXT,
+    confidence_note TEXT,
+    limitations TEXT,
+    results_json TEXT DEFAULT '{}',
+    geojson_output TEXT,
+    reviewed_status TEXT DEFAULT 'pending' CHECK(reviewed_status IN ('pending', 'approved', 'rejected')),
+    reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS ai_assistant_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+    content TEXT NOT NULL,
+    sources_json TEXT DEFAULT '[]',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS survey_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -321,6 +348,8 @@ CREATE INDEX IF NOT EXISTS idx_gcp_project ON ground_control_points(project_id);
 CREATE INDEX IF NOT EXISTS idx_comparisons_project ON survey_comparisons(project_id);
 CREATE INDEX IF NOT EXISTS idx_reports_project ON survey_reports(project_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, id DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_analyses_project ON ai_analyses(project_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_messages_project ON ai_assistant_messages(project_id, id ASC);
 """
 
 # Additive columns for upgrading legacy databases safely

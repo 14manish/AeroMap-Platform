@@ -107,7 +107,7 @@ def test_phase5_http_rbac_admin_settings_health(isolated_app):
     app_mod, admin_client = isolated_app
     # Public health endpoint
     h = admin_client.get("/api/health").get_json()
-    assert h["status"] == "ok" and h["database"]["schema_version"] == 5
+    assert h["status"] == "ok" and h["database"]["schema_version"] == db_mod.LATEST_SCHEMA_VERSION
 
     # First registered user becomes super_admin
     csrf_admin = _signup_login(admin_client, "rootadmin", "root@example.com")

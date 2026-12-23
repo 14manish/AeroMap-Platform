@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}AI Intelligence - AeroMap AI{% endblock %}
+{% block topbar_title %}AI-Powered Mapping Intelligence{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:.9rem">
+  <h1>AI Intelligence</h1>
+  <select id="proj-select" style="width:240px">
+    <option value="">Choose a project...</option>
+    {% for p in projects %}
+    <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+<div class="card">
+  <h2>Installed AI Runtimes &amp; Analyzers</h2>
+  <div class="row">
+    {% for k, ok in ai_caps.available_analyzers.items() %}
+    <span class="badge {{ 'ok' if ok else 'Failed' }}">{{ k }}: {{ 'ready' if ok else 'unavailable' }}</span>
+    {% endfor %}
+    <span class="badge">weights: {{ ai_caps.installed_weights|length }}</span>
+  </div>
+  {% if not ai_caps.available_analyzers.ml_object_detection %}
+  <p class="muted small" style="margin:.45rem 0 0">Building/road ML models require local <code>.onnx</code>/<code>.pt</code> weights in <code>{{ ai_caps.models_dir }}</code> plus <code>onnxruntime</code> or <code>torch</code>. No fake detections are generated.</p>
+  {% endif %}
+</div>
+
+{% if not selected_project %}
+  <div class="card"><p class="muted" style="margin:0">Select a project above to run image quality/coverage audits, DEM stockpile &amp; change cluster detection, or ask the grounded AI Survey Assistant.</p></div>
+{% else %}
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Automated Project Analyzers</h2>
+      <div class="row" style="margin-bottom:.75rem">
+        <button class="btn small" id="btn-img-audit" type="button">Run Image &amp; Coverage Audit</button>
+      </div>
+      {% if dems %}
+      <div style="border-top:1px solid var(--line);padding-top:.75rem;margin-bottom:.75rem">
+        <h3>Stockpile / Mound Detector (DEM)</h3>
+        <div class="row">
+          <select id="sp-dem" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }} ({{ d.asset_type|upper }})</option>{% endfor %}</select>
+          <input id="sp-h" type="number" step="0.1" value="1.0" style="width:90px" title="Min height (m)">
+          <button class="btn secondary small" id="btn-stockpile" type="button">Detect</button>
+        </div>
+      </div>
+      {% endif %}
+      {% if dems|length >= 2 %}
+      <div style="border-top:1px solid var(--line);padding-top:.75rem">
+        <h3>Change Region Clusters (2 DEMs)</h3>
+        <div class="row">
+          <select id="ch-base" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
+          <select id="ch-cmp" style="flex:1">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
+          <button class="btn secondary small" id="btn-changes" type="button">Detect</button>
+        </div>
+      </div>
+      {% endif %}
+      <div class="small muted" id="ai-msg" style="margin-top:.6rem"></div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column">
+      <h2>Grounded AI Survey Assistant</h2>
+      <p class="muted small" style="margin:0 0 .5rem">Answers strictly from verified database records with cited sources (never invents numbers).</p>
+      <div id="chat-box" style="flex:1;min-height:180px;max-height:290px;overflow-y:auto;background:var(--surface-alt);border:1px solid var(--line);border-radius:6px;padding:.6rem;margin-bottom:.6rem">
+        {% for m in messages %}
+        <div style="margin-bottom:.55rem">
+          <strong class="small">{{ 'You' if m.role == 'user' else 'Assistant' }}:</strong>
+          <div class="small">{{ m.content }}</div>
+          {% if m.sources %}<div class="mono muted" style="font-size:.7rem">Sources: {{ m.sources|join(', ') }}</div>{% endif %}
+        </div>
+        {% else %}
+        <div class="muted small">Try asking: "What is the total surveyed area?", "What is the stockpile volume?", "What is the maximum terrain elevation?", or "Which images failed quality validation?"</div>
+        {% endfor %}
+      </div>
+      <form id="chat-form" class="row">
+        <input id="chat-q" type="text" placeholder="Ask about verified project data..." required style="flex:1">
+        <button class="btn small" type="submit">Ask</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Analysis History &amp; Human Review ({{ analyses|length }})</h2>
+    {% if analyses %}
+    <div class="table-wrap"><table>
+      <tr><th>ID</th><th>Type</th><th>Model / Method</th><th>Key Result</th><th>Review Status</th><th>Actions</th></tr>
+      {% for a in analyses %}
+      <tr>
+        <td class="mono">#{{ a.id }}</td>
+        <td class="mono small">{{ a.analysis_type }}</td>
+        <td class="small">{{ a.model_name }}<div class="muted" style="font-size:.72rem">{{ a.limitations[:90] }}...</div></td>
+        <td class="small">
+          {% if a.analysis_type == 'image_quality' %}
+            Readiness: <strong>{{ a.results.readiness }}</strong> ({{ a.results.flagged_images|length }} flagged)
+          {% elif a.analysis_type == 'stockpile' %}
+            {{ a.results.detection_count }} mound(s) · ~{{ a.results.total_estimated_volume_m3 }} m³
+          {% elif a.analysis_type == 'change_detection' %}
+            {{ a.results.cluster_count }} change cluster(s)
+          {% else %}
+            {{ a.status }}
+          {% endif %}
+        </td>
+        <td><span class="badge {{ 'ok' if a.reviewed_status == 'approved' else ('Failed' if a.reviewed_status == 'rejected' else '') }}">{{ a.reviewed_status }}</span></td>
+        <td>
+          <div class="row">
+            <button class="btn secondary small rev-btn" type="button" data-id="{{ a.id }}" data-st="approved">Approve</button>
+            <button class="btn danger small rev-btn" type="button" data-id="{{ a.id }}" data-st="rejected">Reject</button>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+      <p class="muted small" style="margin:0">No AI analyses run yet for this project.</p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  document.getElementById('proj-select').addEventListener('change', e => {
+    location.href = e.target.value ? '/ai/' + e.target.value : '/ai';
+  });
+  {% if selected_project %}
+  const PID = {{ selected_project.id }};
+  const msg = document.getElementById('ai-msg');
+  document.getElementById('btn-img-audit')?.addEventListener('click', async () => {
+    msg.textContent = 'Running image quality & coverage audit...';
+    const r = await window.apiFetch(`/api/projects/${PID}/ai/image-audit`, {method: 'POST'});
+    const d = await r.json();
+    if (d.ok) { msg.textContent = 'Done!'; setTimeout(() => location.reload(), 400); }
+    else msg.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+  document.getElementById('btn-stockpile')?.addEventListener('click', async () => {
+    msg.textContent = 'Detecting stockpiles from DEM...';
+    const r = await window.apiFetch(`/api/projects/${PID}/ai/detect-stockpiles`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        asset_id: parseInt(document.getElementById('sp-dem').value, 10),
+        min_height_m: parseFloat(document.getElementById('sp-h').value) || 1.0,
+      })
+    });
+    const d = await r.json();
+    if (d.ok) { msg.textContent = `Detected ${d.results.detection_count} mound(s)!`; setTimeout(() => location.reload(), 400); }
+    else msg.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+  document.getElementById('btn-changes')?.addEventListener('click', async () => {
+    msg.textContent = 'Extracting change clusters...';
+    const r = await window.apiFetch(`/api/projects/${PID}/ai/detect-changes`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        base_asset_id: parseInt(document.getElementById('ch-base').value, 10),
+        compare_asset_id: parseInt(document.getElementById('ch-cmp').value, 10),
+      })
+    });
+    const d = await r.json();
+    if (d.ok) { msg.textContent = `Found ${d.results.cluster_count} cluster(s)!`; setTimeout(() => location.reload(), 400); }
+    else msg.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+  document.querySelectorAll('.rev-btn').forEach(b => b.addEventListener('click', async () => {
+    await window.apiFetch(`/api/projects/${PID}/ai/analyses/${b.dataset.id}/review`, {
+      method: 'PATCH', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({reviewed_status: b.dataset.st})
+    });
+    location.reload();
+  }));
+  document.getElementById('chat-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = document.getElementById('chat-q');
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = '';
+    const r = await window.apiFetch(`/api/projects/${PID}/ai/assistant`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q})
+    });
+    const d = await r.json();
+    if (d.ok) location.reload();
+    else alert(d.message || 'Failed');
+  });
+  {% endif %}
+})();
+</script>
+{% endblock %}

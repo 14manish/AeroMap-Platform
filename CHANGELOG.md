@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 6 — AI-Powered Mapping Intelligence
+- **Database (`db.py`):** Safe additive SQLite schema v6 migration adding `ai_analyses` (with human review status) and `ai_assistant_messages`.
+- **AI Engine (`ai_intelligence.py`):** Added honest `ai_capabilities()` runtime/weights check, image quality & UTM EXIF spatial coverage/spacing gap auditor, DEM local-percentile morphological stockpile detector (GeoJSON polygons + volume estimate), aligned DEM change-cluster extractor (`fill_raised` / `cut_lowered`), and strictly database-grounded AI Survey Assistant with cited sources (never invents survey values).
+- **Blueprint & UI (`ai_routes.py`, `templates/ai.html`, `base.html`):** Added `/ai` workspace with analyzer triggers, human approve/reject review controls, grounded assistant chat, and honest HTTP 503 `model_unavailable` gate for ONNX/PyTorch building/road detectors.
+- **Tests:** Added `tests/test_phase6.py` (3 tests); updated Phase 5 schema version assertion to use `LATEST_SCHEMA_VERSION`. Verified 26/26 passing across Phases 1–6.
+
 ### Phase 5 — Production Infrastructure, RBAC & Docker Deployment
 - **Database (`db.py`):** Safe additive SQLite schema v5 migration (auto pre-v5 backup) adding `organizations` (seeds Default Organization), `system_settings`, `notifications`, plus org/active/sharing columns on `users` and `projects`.
 - **RBAC (`rbac.py`, `admin_routes.py`, `admin.html`, `settings.html`, `app.py`):** Implemented 7 enterprise roles (`super_admin`, `admin`, `survey_engineer`, `drone_pilot`, `gis_analyst`, `viewer`, `client`), permission matrix & decorators, auto `super_admin` for first signup, `/admin` & `/settings` UIs, `/api/health` public probe, `/api/system/status`, organizations CRUD, user management, audit log viewer, and notifications API.

@@ -34,6 +34,12 @@
         <a href="{{ url_for('gis.terrain_page') }}" class="{% if request.endpoint == 'gis.terrain_page' %}active{% endif %}">
           <i class="ico">⛰</i><span class="nav-label">Terrain Analysis</span>
         </a>
+        <a href="{{ url_for('viewer3d_bp.models_page') }}" class="{% if request.endpoint == 'viewer3d_bp.models_page' %}active{% endif %}">
+          <i class="ico">⬡</i><span class="nav-label">3D Models</span>
+        </a>
+        <a href="{{ url_for('viewer3d_bp.pointclouds_page') }}" class="{% if request.endpoint == 'viewer3d_bp.pointclouds_page' %}active{% endif %}">
+          <i class="ico">⋮</i><span class="nav-label">Point Clouds</span>
+        </a>
         <a class="live-link {% if request.endpoint == 'live_view' %}active{% endif %}" href="{{ url_for('live_view') }}">
           <i class="ico">◎</i><span class="nav-label">Live Drone</span>
         </a>

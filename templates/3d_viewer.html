@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% block title %}3D flight view - AeroMap AI{% endblock %}
+{% block title %}3D Flight Path - AeroMap AI{% endblock %}
+{% block topbar_title %}Live Drone 3D Flight Path{% endblock %}
 {% block body_class %}fullpage{% endblock %}
 {% block main %}
 <div class="split">
   <aside class="side">
-    <h2>3D flight view</h2>
-    <p class="muted">Your live drone path in 3D. Drag to rotate, scroll or pinch to zoom. Start a flight on the <a href="{{ url_for('live_view') }}">Live drone</a> page.</p>
+    <h2>3D Flight Path</h2>
+    <p class="muted small">Displays the <strong>live drone telemetry trajectory</strong> (not a photogrammetric mesh). For reconstructed 3D models, open <a href="{{ url_for('viewer3d_bp.models_page') }}">3D Models</a> or <a href="{{ url_for('viewer3d_bp.pointclouds_page') }}">Point Clouds</a>.</p>
+    <p class="muted small">Drag to rotate, scroll or pinch to zoom. Start a flight on the <a href="{{ url_for('live_view') }}">Live drone</a> page.</p>
     <div class="telemetry">
       <div><small>Status</small><b id="st">-</b></div>
       <div><small>Points</small><b id="pts">0</b></div>
@@ -15,7 +17,7 @@
     <div class="row" style="margin-top:1rem">
       <button class="btn secondary small" id="reset-view">Reset view</button>
     </div>
-    <p class="muted" style="font-size:.85rem">Grid squares are 10 m. Orange line is the path, the vertical line shows the drone's height above the ground.</p>
+    <p class="muted small" style="margin-top:.6rem">Grid squares are 10 m. Orange line is the flight path; vertical dashed line shows height above takeoff.</p>
   </aside>
   <div class="mapbox"><canvas id="view3d"></canvas></div>
 </div>

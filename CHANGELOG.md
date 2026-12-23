@@ -2,6 +2,13 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 3 — 3D Reconstruction & Point Cloud Viewers
+- **3D Mesh Engine (`mesh_processor.py`):** Added strict inspection & parsing for OBJ, PLY (ASCII & binary_little_endian), GLB, and GLTF (real vertex/face/UV/normal counts, bounding box, surface area), plus pure-Python conversions (`OBJ ↔ PLY`, `OBJ/PLY → spec-compliant glTF 2.0 binary .glb` with computed normals).
+- **Point Cloud Engine (`pointcloud_processor.py`):** Added binary LAS 1.0–1.4 header & point reader (formats 0–3, 6–8, RGB, ASPRS classes, GeoKey VLR CRS extraction), LAZ compressed header inspection (honestly requires `laspy[lazrs]` to stream points), PLY/XYZ point readers, stride decimation, server-side 3D bbox clipping, compact `AMPC` binary streaming format for GPU WebGL, and PLY/XYZ exports.
+- **Phase 3 Blueprint (`viewer3d_routes.py`, `app.py`):** Added `/3d-models`, `/point-clouds`, mesh import/stats/data/preview-GLB/export APIs, and point cloud import/stats/stream(`bin|json`)/export APIs.
+- **Offline GPU WebGL Viewers (`mesh_viewer.html`, `mesh_viewer.js`, `pointcloud_viewer.html`, `pointcloud_viewer.js`):** Built self-contained zero-CDN WebGL viewers supporting orbit/pan/zoom/fullscreen, shaded/wireframe/normals mesh modes, RGB/Elevation/ASPRS Classification point cloud coloring, point size, density budget (`10k–200k`), Z clipping box, and double-click 3D coordinate/distance/ΔZ inspection. Clearly separated `/3d-viewer` (Live Drone 3D Flight Path) from photogrammetric 3D Models & Point Clouds.
+- **Tests:** Added `tests/test_phase3.py` (3 comprehensive unit & HTTP tests). Verified 17/17 passing across Phases 1–3 with 0 warnings.
+
 ### Phase 2 — Advanced GIS & Surveying Workspace
 - **Database (`db.py`):** Safe additive SQLite schema v3 migration (auto pre-v3 backup) extending `measurements` with distance/height/cut-fill-net volume/reference plane columns and adding `annotations`, `gis_layers`, and `contour_sets`.
 - **Terrain Analysis (`terrain_analysis.py`):** Implemented real DEM grid reader (`rasterio` primary + strict Pillow GeoTIFF tag fallback rejecting non-georeferenced TIFFs), bilinear elevation sampling, 2-point height/slope diff, elevation profile with 3D terrain distance & CSV export, metric UTM cut-and-fill volume (`plane`, `lowest_point`, `mean_boundary`, `best_fit_plane`), slope/aspect/TRI roughness derivatives, georeferenced RGBA overlay PNG renderer, and pure-NumPy marching-squares contour extractor.

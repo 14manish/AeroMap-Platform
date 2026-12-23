@@ -41,6 +41,7 @@ from security import (
 from task_queue import register_raster_asset, task_queue
 from gis_routes import gis_bp
 from terrain_analysis import compute_terrain_summary, read_dem_grid
+from viewer3d_routes import viewer3d_bp
 
 # ==========================================
 # FLASK CONFIGURATION
@@ -59,6 +60,7 @@ init_db()
 app.jinja_env.globals["csrf_token"] = get_csrf_token
 app.jinja_env.globals["app_caps"] = capabilities
 app.register_blueprint(gis_bp)
+app.register_blueprint(viewer3d_bp)
 
 
 @app.before_request

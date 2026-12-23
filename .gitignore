@@ -3,7 +3,12 @@ __pycache__/
 *.pyc
 .env
 *.db
+*.db-wal
+*.db-shm
 database/secret.key
+database/backups/
 odm_datasets/
+storage/
 static/uploads/
 static/orthomosaic/
+.pytest_cache/

@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Upload - AeroMap AI{% endblock %}
+{% block topbar_title %}Quick Upload{% endblock %}
 {% block content %}
 <h1>Quick image upload</h1>
-<p class="muted">For organised work, upload images inside a <a href="{{ url_for('projects') }}">project</a> instead.</p>
+<p class="muted small">For EXIF GPS mapping, duplicate detection, quality scoring, and resumable chunked uploads, use the <a href="{{ url_for('projects') }}">project workspace</a>.</p>
 <div class="card">
   <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="file" name="images" multiple accept=".jpg,.jpeg,.png,.jfif,.tif,.tiff" required>
-    <p><button class="btn" type="submit">Upload</button></p>
+    <p style="margin-bottom:0"><button class="btn" type="submit">Upload</button></p>
   </form>
 </div>
 {% if images %}
@@ -14,14 +16,15 @@
   {% for name in images %}
   <div class="thumb">
     <img loading="lazy" alt="" src="{{ url_for('static', filename='uploads/user_' ~ session.user_id ~ '/' ~ name) }}" onerror="this.style.visibility='hidden'">
-    {{ name }}
-    <form method="post" action="{{ url_for('delete_image', filename=name) }}">
+    <div class="fname">{{ name }}</div>
+    <form method="post" action="{{ url_for('delete_image', filename=name) }}" style="margin-top:.3rem">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn danger small" type="submit">Remove</button>
     </form>
   </div>
   {% endfor %}
 </div>
 {% else %}
-<p class="muted">No images uploaded yet.</p>
+<div class="card"><p class="muted" style="margin:0">No images uploaded yet.</p></div>
 {% endif %}
 {% endblock %}

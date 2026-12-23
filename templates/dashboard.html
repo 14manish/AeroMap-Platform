@@ -1,32 +1,127 @@
 {% extends "base.html" %}
 {% block title %}Dashboard - AeroMap AI{% endblock %}
+{% block topbar_title %}Overview Dashboard{% endblock %}
 {% block content %}
-<h1>Welcome, {{ session.username }}</h1>
-<div class="grid cols-4">
-  <div class="card stat"><b>{{ stats.projects }}</b>Projects</div>
-  <div class="card stat"><b>{{ stats.images }}</b>Images uploaded</div>
-  <div class="card stat"><b>{{ stats.completed }}</b>Maps completed</div>
-  <div class="card stat"><b>{{ stats.measurements }}</b>Measurements</div>
+<div class="row between" style="margin-bottom:1rem">
+  <div>
+    <h1>Overview</h1>
+    <p class="muted small" style="margin:0">Welcome, {{ session.username }} &middot; {{ stats.cpu_count }} CPU cores detected</p>
+  </div>
+  <div class="row">
+    <a class="btn" href="{{ url_for('projects') }}">+ New project</a>
+    <a class="btn secondary" href="{{ url_for('processing_page') }}">Processing queue</a>
+    <a class="btn flight" href="{{ url_for('live_view') }}">Live drone</a>
+  </div>
 </div>
 
-<div class="row" style="margin:.5rem 0 1.2rem">
-  <a class="btn" href="{{ url_for('projects') }}">New project</a>
-  <a class="btn flight" href="{{ url_for('live_view') }}">Watch drone live</a>
+{% if not caps.rasterio or not caps.mercantile %}
+<div class="notice">
+  <strong>Optional GIS packages missing:</strong>
+  {% if not caps.rasterio %}<code>rasterio</code> {% endif %}
+  {% if not caps.mercantile %}<code>mercantile</code> {% endif %}
+  {% if not caps.reportlab %}<code>reportlab</code> {% endif %}
+  {% if not caps.openpyxl %}<code>openpyxl</code> {% endif %}
+  — GeoTIFF tiling, DSM/DTM elevation tiles, or PDF/Excel exports will be unavailable until installed.
 </div>
-
-<h2>Recent projects</h2>
-{% if recent %}
-<div class="table-wrap"><table>
-  <tr><th>Name</th><th>Status</th><th></th></tr>
-  {% for p in recent %}
-  <tr>
-    <td>{{ p.project_name }}</td>
-    <td><span class="badge {{ p.status }}">{{ p.status }}</span></td>
-    <td><a href="{{ url_for('project_details', project_id=p.id) }}">Open</a></td>
-  </tr>
-  {% endfor %}
-</table></div>
-{% else %}
-<p class="muted">No projects yet. Create your first project to start uploading drone images.</p>
 {% endif %}
+
+<div class="grid cols-4" style="margin-bottom:1rem">
+  <div class="card stat"><div class="label">Total Projects</div><b>{{ stats.projects }}</b><div class="sub">{{ stats.completed }} completed</div></div>
+  <div class="card stat"><div class="label">Active / Failed</div><b>{{ stats.processing }} / {{ stats.failed }}</b><div class="sub">{{ queue_info.queued_in_memory }} queued in memory</div></div>
+  <div class="card stat"><div class="label">Uploaded Images</div><b>{{ stats.images }}</b><div class="sub">{{ stats.storage_mb }} MB used</div></div>
+  <div class="card stat"><div class="label">Surveyed Area</div><b>{{ stats.surveyed_area_ha }}</b><div class="sub">ha ({{ stats.measurements }} saved plots)</div></div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <div class="row between" style="margin-bottom:.6rem">
+      <h2 style="margin:0">Processing Nodes</h2>
+      <a class="small" href="{{ url_for('processing_page') }}">Manage nodes →</a>
+    </div>
+    {% if nodes %}
+    <div class="table-wrap"><table>
+      <tr><th>Node</th><th>Type</th><th>Status</th></tr>
+      {% for n in nodes %}
+      <tr>
+        <td>{{ n.name }}</td>
+        <td class="mono">{{ n.node_type }}</td>
+        <td><span class="badge {{ n.status }}">{{ n.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+    <p class="muted small">No processing nodes registered.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="row between" style="margin-bottom:.6rem">
+      <h2 style="margin:0">Connected Drone</h2>
+      <a class="small" href="{{ url_for('live_view') }}">Open live view →</a>
+    </div>
+    <div class="telemetry">
+      <div><small>Status</small><b class="badge {{ drone.status }}">{{ drone.status }}</b></div>
+      <div><small>Source</small><b>{{ drone.source or '-' }}</b></div>
+      <div><small>Altitude (rel)</small><b>{{ '%.1f m'|format(drone.telemetry.rel_alt) if drone.telemetry.rel_alt is defined else '-' }}</b></div>
+      <div><small>Battery</small><b>{{ '%.0f%%'|format(drone.telemetry.battery) if drone.telemetry.battery is defined else '-' }}</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row between" style="margin-bottom:.75rem">
+    <h2 style="margin:0">Projects</h2>
+    <form class="row" method="get" action="{{ url_for('dashboard') }}">
+      <input type="text" name="q" value="{{ search }}" placeholder="Search name, client, location..." style="width:220px">
+      <select name="status" style="width:130px">
+        <option value="">All statuses</option>
+        {% for s in ('Pending','Processing','Completed','Failed') %}
+        <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+      <select name="sort" style="width:120px">
+        <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest</option>
+        <option value="oldest" {% if sort_by == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="name" {% if sort_by == 'name' %}selected{% endif %}>Name</option>
+      </select>
+      <button class="btn secondary small" type="submit">Filter</button>
+    </form>
+  </div>
+  {% if recent %}
+  <div class="table-wrap"><table>
+    <tr><th>Project</th><th>Location</th><th>Images</th><th>Status</th><th></th></tr>
+    {% for p in recent %}
+    <tr>
+      <td><a href="{{ url_for('project_details', project_id=p.id) }}"><strong>{{ p.project_name }}</strong></a>{% if p.client_name %}<div class="muted small">{{ p.client_name }}</div>{% endif %}</td>
+      <td>{{ p.location or '-' }}</td>
+      <td>{{ p.image_count }}</td>
+      <td><span class="badge {{ p.status }}">{{ p.status }}</span></td>
+      <td><a class="btn secondary small" href="{{ url_for('project_details', project_id=p.id) }}">Open</a></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted">No matching projects found. Create your first project to start uploading drone imagery.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Recent Processing Activity</h2>
+  {% if recent_tasks %}
+  <div class="table-wrap"><table>
+    <tr><th>Task</th><th>Project</th><th>Preset</th><th>Stage</th><th>Status</th></tr>
+    {% for t in recent_tasks %}
+    <tr>
+      <td>#{{ t.id }} {{ t.task_name }}</td>
+      <td><a href="{{ url_for('project_details', project_id=t.project_id) }}">{{ t.project_name }}</a></td>
+      <td class="mono">{{ t.preset }}</td>
+      <td>{{ t.stage or '-' }}{% if t.progress_pct is not none %} ({{ t.progress_pct }}%){% endif %}</td>
+      <td><span class="badge {{ t.status }}">{{ t.status }}</span></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted small">No processing tasks have been run yet.</p>
+  {% endif %}
+</div>
 {% endblock %}

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Measurements - AeroMap AI{% endblock %}
+{% block topbar_title %}Survey Measurements{% endblock %}
 {% block content %}
-<div class="row" style="justify-content:space-between">
+<div class="row between" style="margin-bottom:.9rem">
   <h1>Measurements</h1>
   <div class="row">
     <a class="btn secondary" href="{{ url_for('export_measurements_pdf', project_id=project_id) }}">Export PDF</a>
@@ -11,17 +12,20 @@
 </div>
 {% if measurements %}
 <div class="table-wrap"><table>
-  <tr><th>Plot</th><th>Area (sqm)</th><th>Hectares</th><th>Acres</th><th>Saved</th><th></th></tr>
+  <tr><th>Plot</th><th>Area (sqm)</th><th>Hectares</th><th>Acres</th><th>Perimeter (m)</th><th>Verified</th><th>Saved</th><th></th></tr>
   {% for m in measurements %}
   <tr>
-    <td>{{ m.plot_name }}</td>
+    <td><strong>{{ m.plot_name }}</strong></td>
     <td>{{ '{:,.2f}'.format(m.area_sqm or 0) }}</td>
     <td>{{ '{:,.4f}'.format(m.area_hectares or 0) }}</td>
     <td>{{ '{:,.4f}'.format(m.area_acres or 0) }}</td>
-    <td>{{ m.created_at }}</td>
+    <td>{{ '{:,.2f}'.format(m.perimeter_m) if m.perimeter_m is not none else '-' }}</td>
+    <td>{% if m.server_verified %}<span class="badge ok">WGS84</span>{% else %}<span class="badge">Legacy</span>{% endif %}</td>
+    <td class="small muted">{{ m.created_at }}</td>
     <td>
       <form class="inline" method="post" action="{{ url_for('delete_measurement', project_id=project_id, measurement_id=m.id) }}"
             onsubmit="return confirm('Delete this measurement?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn danger small" type="submit">Delete</button>
       </form>
     </td>
@@ -29,6 +33,6 @@
   {% endfor %}
 </table></div>
 {% else %}
-<p class="muted">No measurements saved yet. Open the map, draw a polygon around a plot and save it.</p>
+<div class="card"><p class="muted" style="margin:0">No measurements saved yet. Open the map viewer, draw a polygon around a plot, and save it.</p></div>
 {% endif %}
 {% endblock %}

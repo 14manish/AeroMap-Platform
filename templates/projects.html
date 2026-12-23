@@ -1,40 +1,78 @@
 {% extends "base.html" %}
 {% block title %}Projects - AeroMap AI{% endblock %}
+{% block topbar_title %}Project Management{% endblock %}
 {% block content %}
-<h1>Projects</h1>
+<div class="row between" style="margin-bottom:.8rem">
+  <h1>{% if show_archived %}Archived Projects{% else %}Projects{% endif %}</h1>
+  <div class="row">
+    <form class="row" method="get" action="{{ url_for('projects') }}">
+      {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
+      <input type="text" name="q" value="{{ search }}" placeholder="Search projects..." style="width:210px">
+      <button class="btn secondary small" type="submit">Search</button>
+    </form>
+    {% if show_archived %}
+      <a class="btn secondary small" href="{{ url_for('projects') }}">Active Projects</a>
+    {% else %}
+      <a class="btn secondary small" href="{{ url_for('projects', archived=1) }}">Archived</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not show_archived %}
 <div class="card">
-  <h2>New project</h2>
+  <h2>Create New Project</h2>
   <form method="post">
-    <div class="grid cols-2">
-      <div><label for="project_name">Project name</label>
-        <input id="project_name" type="text" name="project_name" required></div>
-      <div><label for="location">Location</label>
-        <input id="location" type="text" name="location"></div>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid cols-3">
+      <div><label for="project_name">Project name *</label><input id="project_name" type="text" name="project_name" required></div>
+      <div><label for="client_name">Client name</label><input id="client_name" type="text" name="client_name"></div>
+      <div><label for="location">Survey location</label><input id="location" type="text" name="location"></div>
+      <div><label for="survey_date">Survey date</label><input id="survey_date" type="date" name="survey_date"></div>
+      <div><label for="drone_model">Drone model</label><input id="drone_model" type="text" name="drone_model" placeholder="e.g. DJI Mavic 3E, ArduPilot Quad"></div>
+      <div><label for="crs">CRS</label><input id="crs" type="text" name="crs" value="EPSG:4326"></div>
     </div>
+    <label for="camera_info">Camera information</label>
+    <input id="camera_info" type="text" name="camera_info" placeholder="e.g. 20MP 4/3 CMOS, 24mm eq.">
     <label for="description">Description</label>
     <textarea id="description" name="description" rows="2"></textarea>
-    <p><button class="btn" type="submit">Create project</button></p>
+    <p style="margin-bottom:0"><button class="btn" type="submit">Create project</button></p>
   </form>
 </div>
+{% endif %}
 
 {% if projects %}
 <div class="table-wrap"><table>
-  <tr><th>Name</th><th>Location</th><th>Created</th><th></th></tr>
+  <tr><th>Project</th><th>Client / Location</th><th>Images</th><th>Tasks</th><th>Status</th><th>Created</th><th>Actions</th></tr>
   {% for p in projects %}
   <tr>
-    <td><a href="{{ url_for('project_details', project_id=p.id) }}">{{ p.project_name }}</a></td>
-    <td>{{ p.location or '-' }}</td>
-    <td>{{ p.created_at }}</td>
+    <td><a href="{{ url_for('project_details', project_id=p.id) }}"><strong>{{ p.project_name }}</strong></a>{% if p.drone_model %}<div class="muted small">{{ p.drone_model }}</div>{% endif %}</td>
+    <td>{{ p.client_name or '-' }}<div class="muted small">{{ p.location or '' }}</div></td>
+    <td>{{ p.image_count }}</td>
+    <td>{{ p.task_count }}</td>
+    <td><span class="badge {{ p.status }}">{{ p.status }}</span></td>
+    <td class="small muted">{{ p.created_at }}</td>
     <td>
-      <form class="inline" method="post" action="{{ url_for('delete_project', id=p.id) }}"
-            onsubmit="return confirm('Delete this project and all its files?')">
-        <button class="btn danger small" type="submit">Delete</button>
-      </form>
+      <div class="row">
+        <a class="btn secondary small" href="{{ url_for('project_details', project_id=p.id) }}">Open</a>
+        <form class="inline" method="post" action="{{ url_for('duplicate_project', project_id=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn secondary small" type="submit">Duplicate</button>
+        </form>
+        <form class="inline" method="post" action="{{ url_for('archive_project', project_id=p.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn secondary small" type="submit">{% if p.archived %}Restore{% else %}Archive{% endif %}</button>
+        </form>
+        <form class="inline" method="post" action="{{ url_for('delete_project', id=p.id) }}"
+              onsubmit="return confirm('Delete this project and all its images, tasks, and outputs?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn danger small" type="submit">Delete</button>
+        </form>
+      </div>
     </td>
   </tr>
   {% endfor %}
 </table></div>
 {% else %}
-<p class="muted">You have no projects yet. Fill in the form above to create one.</p>
+<div class="card"><p class="muted" style="margin:0">No projects found in this view.</p></div>
 {% endif %}
 {% endblock %}

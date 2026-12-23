@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Map viewer - AeroMap AI{% endblock %}
+{% block topbar_title %}2D Mapping Workspace{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
@@ -8,7 +9,7 @@
 {% block main %}
 <div class="split">
   <aside class="side">
-    <h2>Map viewer</h2>
+    <h2>Map Workspace</h2>
     <label for="project-select">Project</label>
     <select id="project-select">
       <option value="">Choose a project...</option>
@@ -18,17 +19,26 @@
     </select>
 
     {% if not selected_project %}
-      <p class="muted">Choose a project to load its orthomosaic and measurements.</p>
-    {% elif not tiles_url %}
-      <p class="muted">This project has no map yet. <a href="{{ url_for('project_details', project_id=selected_project.id) }}">Generate or upload an orthomosaic</a>. You can still measure on the satellite layer.</p>
+      <p class="muted small">Choose a project to load its orthomosaic, elevation layers, image GPS footprints, and measurements.</p>
+    {% elif not layers %}
+      <p class="muted small">No raster layers yet. <a href="{{ url_for('project_details', project_id=selected_project.id) }}">Process or upload a GeoTIFF</a>. You can still inspect basemaps &amp; measure geodesically.</p>
     {% endif %}
 
     {% if selected_project %}
-    <h3 style="margin-top:1.2rem">Measure a plot</h3>
-    <p class="muted">Use the polygon or rectangle tool at the top-left of the map. When you finish drawing, enter a plot name to save the area.</p>
-    <h3>Saved plots</h3>
-    <div id="plot-list" class="muted">Loading...</div>
-    <div class="row" style="margin-top:1rem">
+    <div style="margin-top:.85rem">
+      <label for="layer-opacity">Active Overlay Opacity: <span id="opacity-val">100%</span></label>
+      <input type="range" id="layer-opacity" min="0" max="100" value="100" style="width:100%">
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <label style="margin:0;font-weight:400"><input type="checkbox" id="toggle-gps"> Show Image GPS</label>
+    </div>
+    <p class="muted small mono" id="cursor-coords" style="margin:.6rem 0">Lat: - &nbsp; Lon: -</p>
+
+    <h3>Measure a Plot</h3>
+    <p class="muted small">Draw a polygon or rectangle. Area &amp; perimeter are recomputed server-side using WGS84 geodesic math.</p>
+    <h3>Saved Plots</h3>
+    <div id="plot-list" class="muted small">Loading...</div>
+    <div class="row" style="margin-top:.9rem">
       <a class="btn secondary small" href="{{ url_for('view_measurements', project_id=selected_project.id) }}">All measurements</a>
       <a class="btn flight small" href="{{ url_for('live_view', project=selected_project.id) }}">Live drone</a>
     </div>
@@ -47,7 +57,8 @@ const CFG = {
   bounds: {{ orthomosaic_bounds|tojson }},
   tilesUrl: {{ tiles_url|tojson }},
   minZoom: {{ min_zoom|tojson }},
-  maxZoom: {{ max_zoom|tojson }}
+  maxZoom: {{ max_zoom|tojson }},
+  layers: {{ layers|tojson }}
 };
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -60,13 +71,31 @@ const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wo
   {maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri'}).addTo(map);
 const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   {maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors'});
+
 const overlays = {};
-if (CFG.tilesUrl) {
-  overlays['Orthomosaic'] = L.tileLayer(CFG.tilesUrl, {
-    minZoom: CFG.minZoom, maxNativeZoom: CFG.maxZoom, maxZoom: 22, errorTileUrl: BLANK
-  }).addTo(map);
-  map.fitBounds(CFG.bounds);
+const tileLayers = [];
+let primaryOrtho = null;
+(CFG.layers || []).forEach((l, idx) => {
+  const tl = L.tileLayer(l.tiles_url, {
+    minZoom: l.min_zoom || 14,
+    maxNativeZoom: l.max_zoom || 20,
+    maxZoom: 22,
+    errorTileUrl: BLANK
+  });
+  const key = l.name + (idx > 0 ? ' [' + l.asset_type + ']' : '');
+  overlays[key] = tl;
+  tileLayers.push(tl);
+  if (!primaryOrtho && l.asset_type === 'orthomosaic') {
+    primaryOrtho = tl;
+    tl.addTo(map);
+    if (l.bounds) map.fitBounds(l.bounds);
+  }
+});
+if (!primaryOrtho && CFG.layers && CFG.layers[0] && CFG.layers[0].bounds) {
+  tileLayers[0].addTo(map);
+  map.fitBounds(CFG.layers[0].bounds);
 }
+
 L.control.layers({'Satellite': sat, 'Streets': streets}, overlays).addTo(map);
 L.control.scale({imperial: false}).addTo(map);
 
@@ -76,6 +105,36 @@ function fmtArea(sqm) {
 }
 
 if (CFG.projectId !== null) {
+  const coordsEl = document.getElementById('cursor-coords');
+  map.on('mousemove', e => {
+    coordsEl.textContent = 'Lat: ' + e.latlng.lat.toFixed(6) + '  Lon: ' + e.latlng.lng.toFixed(6);
+  });
+
+  const opSlider = document.getElementById('layer-opacity');
+  const opVal = document.getElementById('opacity-val');
+  opSlider.addEventListener('input', () => {
+    const v = parseInt(opSlider.value, 10) / 100;
+    opVal.textContent = opSlider.value + '%';
+    tileLayers.forEach(tl => tl.setOpacity(v));
+  });
+
+  let gpsLayer = null;
+  document.getElementById('toggle-gps').addEventListener('change', async e => {
+    if (e.target.checked) {
+      if (!gpsLayer) {
+        const res = await fetch('/api/projects/' + CFG.projectId + '/images/geojson');
+        const fc = await res.json();
+        gpsLayer = L.geoJSON(fc, {
+          pointToLayer: (feat, latlng) => L.circleMarker(latlng, {radius: 5, color: '#fff', weight: 1, fillColor: '#06b6d4', fillOpacity: .9}),
+          onEachFeature: (feat, lyr) => lyr.bindPopup('<b>' + feat.properties.name + '</b><br>Alt: ' + (feat.properties.alt ?? '-') + ' m')
+        });
+      }
+      gpsLayer.addTo(map);
+    } else if (gpsLayer) {
+      map.removeLayer(gpsLayer);
+    }
+  });
+
   const saved = new L.FeatureGroup().addTo(map);
   const drawn = new L.FeatureGroup().addTo(map);
   map.addControl(new L.Control.Draw({
@@ -93,12 +152,12 @@ if (CFG.projectId !== null) {
       list.textContent = '';
       if (!rows.length) { list.textContent = 'No plots saved yet.'; return; }
       rows.forEach(m => {
-        const poly = L.polygon(m.coordinates, {color: '#e4570f', weight: 2, fillOpacity: .15}).addTo(saved);
+        const poly = L.polygon(m.coordinates, {color: '#ea580c', weight: 2, fillOpacity: .15}).addTo(saved);
         poly.bindTooltip(m.plot_name + ': ' + fmtArea(m.area_sqm));
         const item = document.createElement('div');
-        item.style.cssText = 'padding:.35rem 0;border-bottom:1px solid #d7dedb;cursor:pointer';
-        const name = document.createElement('b'); name.textContent = m.plot_name;
-        const area = document.createElement('div'); area.className = 'muted'; area.textContent = fmtArea(m.area_sqm);
+        item.style.cssText = 'padding:.4rem 0;border-bottom:1px solid var(--line);cursor:pointer';
+        const name = document.createElement('b'); name.textContent = m.plot_name + (m.server_verified ? ' ✓' : '');
+        const area = document.createElement('div'); area.className = 'muted small'; area.textContent = fmtArea(m.area_sqm);
         item.append(name, area);
         item.onclick = () => map.fitBounds(poly.getBounds());
         list.appendChild(item);
@@ -108,14 +167,13 @@ if (CFG.projectId !== null) {
 
   map.on(L.Draw.Event.CREATED, async e => {
     const latlngs = e.layer.getLatLngs()[0];
-    const area = L.GeometryUtil.geodesicArea(latlngs);
+    const approxArea = L.GeometryUtil.geodesicArea(latlngs);
     e.layer.addTo(drawn);
-    const name = prompt('Plot name\n' + fmtArea(area));
+    const name = prompt('Plot name (approx ' + fmtArea(approxArea) + ')');
     if (!name || !name.trim()) { drawn.clearLayers(); return; }
-    const res = await fetch('/save-measurement/' + CFG.projectId, {
+    const res = await window.apiFetch('/save-measurement/' + CFG.projectId, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({plot_name: name.trim(), area_sqm: area,
-                            coordinates: latlngs.map(p => [p.lat, p.lng])})
+      body: JSON.stringify({plot_name: name.trim(), coordinates: latlngs.map(p => [p.lat, p.lng])})
     });
     const out = await res.json();
     drawn.clearLayers();

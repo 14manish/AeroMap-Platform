@@ -1,31 +1,73 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}AeroMap AI{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  <header class="nav">
+{% if session.user_id %}
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="sidebar-brand" href="{{ url_for('dashboard') }}">
+        <span class="logo-mark">AM</span>
+        <span class="brand-text">AeroMap AI</span>
+      </a>
+      <nav class="sidebar-nav">
+        <div class="sidebar-section">Workspace</div>
+        <a href="{{ url_for('dashboard') }}" class="{% if request.endpoint == 'dashboard' %}active{% endif %}">
+          <i class="ico">◈</i><span class="nav-label">Overview</span>
+        </a>
+        <a href="{{ url_for('projects') }}" class="{% if request.endpoint in ('projects', 'project_details', 'orthomosaic', 'view_measurements') %}active{% endif %}">
+          <i class="ico">▣</i><span class="nav-label">Projects</span>
+        </a>
+        <a href="{{ url_for('processing_page') }}" class="{% if request.endpoint == 'processing_page' %}active{% endif %}">
+          <i class="ico">⚙</i><span class="nav-label">Processing</span>
+        </a>
+        <div class="sidebar-section">Mapping</div>
+        <a href="{{ url_for('map_viewer') }}" class="{% if request.endpoint == 'map_viewer' %}active{% endif %}">
+          <i class="ico">◫</i><span class="nav-label">2D Mapping</span>
+        </a>
+        <a class="live-link {% if request.endpoint == 'live_view' %}active{% endif %}" href="{{ url_for('live_view') }}">
+          <i class="ico">◎</i><span class="nav-label">Live Drone</span>
+        </a>
+        <a href="{{ url_for('viewer_3d') }}" class="{% if request.endpoint == 'viewer_3d' %}active{% endif %}">
+          <i class="ico">△</i><span class="nav-label">3D Flight Path</span>
+        </a>
+        <div class="sidebar-section">Quick Tools</div>
+        <a href="{{ url_for('upload') }}" class="{% if request.endpoint == 'upload' %}active{% endif %}">
+          <i class="ico">↑</i><span class="nav-label">Quick Upload</span>
+        </a>
+      </nav>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="icon-btn" id="sidebar-toggle" type="button" title="Toggle sidebar">☰</button>
+        <span class="small muted">{% block topbar_title %}Photogrammetry &amp; GIS Platform{% endblock %}</span>
+        <span class="spacer"></span>
+        <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme">Dark</button>
+        <span class="badge">{{ session.username }}</span>
+        <form class="inline" method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="icon-btn" type="submit">Log out</button>
+        </form>
+      </header>
+      {% block main %}<main class="container">{% block content %}{% endblock %}</main>{% endblock %}
+    </div>
+  </div>
+{% else %}
+  <header class="pub-nav">
     <a class="brand" href="{{ url_for('home') }}">AeroMap AI</a>
-    {% if session.user_id %}
-      <a href="{{ url_for('dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('projects') }}">Projects</a>
-      <a href="{{ url_for('map_viewer') }}">Map viewer</a>
-      <a class="live-link" href="{{ url_for('live_view') }}">Live drone</a>
-      <a href="{{ url_for('viewer_3d') }}">3D flight view</a>
-      <span class="spacer"></span>
-      <span class="muted">{{ session.username }}</span>
-      <a href="{{ url_for('logout') }}">Log out</a>
-    {% else %}
-      <span class="spacer"></span>
-      <a href="{{ url_for('login') }}">Log in</a>
-      <a href="{{ url_for('signup') }}">Sign up</a>
-    {% endif %}
+    <a href="{{ url_for('login') }}">Log in</a>
+    <a class="btn small" href="{{ url_for('signup') }}">Sign up</a>
   </header>
-  {% block main %}<main class="container">{% block content %}{% endblock %}</main>{% endblock %}
+  <main class="container">{% block public_content %}{% endblock %}</main>
+{% endif %}
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

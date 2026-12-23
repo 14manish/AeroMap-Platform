@@ -2,6 +2,11 @@
   const cfg = window.LIVE_CFG || {};
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const $ = id => document.getElementById(id);
+  const csrfPost = (url, body) => (window.apiFetch ? window.apiFetch : fetch)(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': (window.getCsrfToken ? window.getCsrfToken() : '') },
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
 
   // ---------------------------------------------------------------- map
   const map = L.map('map', {maxZoom: 22}).setView([22.5, 80], 5);
@@ -30,7 +35,7 @@
   let firstFix = true;
 
   // ---------------------------------------------------------------- state
-  let run = null, since = 0, gpsWatch = null, lastPos = null;
+  let run = null, since = 0, gpsWatch = null;
 
   const statusLabels = {
     disconnected: 'Disconnected', connecting: 'Connecting', waiting: 'Waiting',
@@ -68,7 +73,7 @@
       if (res.status === 401 || res.redirected) { location.reload(); return; }
       const snap = await res.json();
 
-      if (snap.run !== run) {          // a new connection started: reset the path
+      if (snap.run !== run) {
         run = snap.run; since = 0; firstFix = true;
         trail.setLatLngs([]);
         if (snap.seq > 0) { const again = await (await fetch('/api/drone/telemetry?since=0')).json(); Object.assign(snap, {points: again.points}); }
@@ -108,7 +113,7 @@
       if (c.altitude !== null) body.alt = c.altitude;
       if (c.heading !== null && !isNaN(c.heading)) body.heading = c.heading;
       if (c.speed !== null) body.speed = Math.max(0, c.speed);
-      fetch('/api/drone/push', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      csrfPost('/api/drone/push', body);
     }, err => {
       setStatus('error', 'Location error: ' + err.message + '. Phones need HTTPS (or localhost) for GPS.');
     }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 15000});
@@ -134,9 +139,8 @@
     const source = $('source').value;
     stopBrowserGps();
     const c = map.getCenter();
-    const res = await fetch('/api/drone/connect', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({source, connection: $('connection').value, lat: c.lat, lon: c.lng})
+    const res = await csrfPost('/api/drone/connect', {
+      source, connection: $('connection').value, lat: c.lat, lon: c.lng
     });
     const out = await res.json();
     if (!out.ok) { setStatus('error', out.message); return; }
@@ -147,7 +151,7 @@
 
   $('btn-disconnect').addEventListener('click', async () => {
     stopBrowserGps();
-    await fetch('/api/drone/disconnect', {method: 'POST'});
+    await csrfPost('/api/drone/disconnect');
     poll();
   });
 

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Processing & Nodes - AeroMap AI{% endblock %}
+{% block topbar_title %}Photogrammetry Queue & Processing Nodes{% endblock %}
+{% block content %}
+<h1>Processing Queue &amp; Nodes</h1>
+
+<div class="grid cols-4" style="margin-bottom:1rem">
+  <div class="card stat"><div class="label">Active Workers</div><b>{{ queue_info.active_task_ids|length }} / {{ queue_info.max_concurrency }}</b></div>
+  <div class="card stat"><div class="label">Queued</div><b>{{ queue_info.counts.get('Queued', 0) }}</b></div>
+  <div class="card stat"><div class="label">Completed</div><b>{{ queue_info.counts.get('Completed', 0) }}</b></div>
+  <div class="card stat"><div class="label">Failed / Cancelled</div><b>{{ queue_info.counts.get('Failed', 0) + queue_info.counts.get('Cancelled', 0) }}</b></div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Processing Nodes</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Name</th><th>Type</th><th>URL</th><th>Status</th><th>Actions</th></tr>
+      {% for n in nodes %}
+      <tr>
+        <td><strong>{{ n.name }}</strong>{% if n.is_default %} <span class="badge">Default</span>{% endif %}</td>
+        <td class="mono">{{ n.node_type }}</td>
+        <td class="mono small">{{ n.url or 'local docker' }}</td>
+        <td><span class="badge {{ n.status }}" id="node-status-{{ n.id }}">{{ n.status }}</span></td>
+        <td>
+          <div class="row">
+            <button class="btn secondary small check-node-btn" type="button" data-node-id="{{ n.id }}">Check</button>
+            {% if not (n.node_type == 'docker_odm' and n.is_default) %}
+              <button class="btn danger small del-node-btn" type="button" data-node-id="{{ n.id }}">Remove</button>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    <p class="small muted" id="node-check-msg" style="margin:.5rem 0 0"></p>
+  </div>
+
+  <div class="card">
+    <h2>Add NodeODM Processing Node</h2>
+    <form id="add-node-form">
+      <div class="grid cols-2">
+        <div><label for="n-name">Node name</label><input id="n-name" type="text" required placeholder="e.g. Lab GPU NodeODM"></div>
+        <div><label for="n-max">Max concurrency</label><input id="n-max" type="number" min="1" max="16" value="1"></div>
+      </div>
+      <label for="n-url">NodeODM URL</label>
+      <input id="n-url" type="url" required placeholder="http://127.0.0.1:3000">
+      <label for="n-token">Token (optional)</label>
+      <input id="n-token" type="text" placeholder="Optional API token">
+      <p style="margin-bottom:0"><button class="btn" type="submit">Add Node</button></p>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Installed Engine &amp; Library Capabilities</h2>
+  <div class="row">
+    {% for k, ok in caps.items() %}
+      <span class="badge {{ 'ok' if ok else 'Failed' }}">{{ k }}: {{ 'yes' if ok else 'missing' }}</span>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>All Processing Tasks</h2>
+  {% if tasks %}
+  <div class="table-wrap"><table>
+    <tr><th>ID</th><th>Project</th><th>Task</th><th>Node</th><th>Stage</th><th>Progress</th><th>Status</th><th>Actions</th></tr>
+    {% for t in tasks %}
+    <tr>
+      <td class="mono">#{{ t.id }}</td>
+      <td><a href="{{ url_for('project_details', project_id=t.project_id) }}">{{ t.project_name }}</a></td>
+      <td>{{ t.task_name }}<div class="mono muted small">{{ t.preset }}</div></td>
+      <td>{{ t.node_name or t.backend }}</td>
+      <td>{{ t.stage or '-' }}</td>
+      <td>{% if t.progress_pct is not none %}{{ t.progress_pct }}%{% else %}<span class="muted small">N/A</span>{% endif %}</td>
+      <td><span class="badge {{ t.status }}">{{ t.status }}</span></td>
+      <td>
+        <div class="row">
+          {% if t.status in ('Queued', 'Preparing', 'Running', 'Post-Processing') %}
+            <button class="btn danger small cancel-task-btn" type="button" data-task-id="{{ t.id }}">Cancel</button>
+          {% else %}
+            <button class="btn secondary small retry-task-btn" type="button" data-task-id="{{ t.id }}">Retry</button>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted">No tasks in the queue yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const msg = document.getElementById('node-check-msg');
+  document.querySelectorAll('.check-node-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const id = btn.dataset.nodeId;
+    btn.disabled = true;
+    msg.textContent = 'Checking node #' + id + '...';
+    const r = await window.apiFetch('/api/nodes/' + id + '/check', {method: 'POST'});
+    const d = await r.json();
+    btn.disabled = false;
+    if (d.ok) {
+      const badge = document.getElementById('node-status-' + id);
+      badge.className = 'badge ' + d.status;
+      badge.textContent = d.status;
+      msg.textContent = 'Node #' + id + ': ' + d.status + ' — ' + (d.info.message || d.info.error || JSON.stringify(d.info));
+    }
+  }));
+  document.querySelectorAll('.del-node-btn').forEach(btn => btn.addEventListener('click', async () => {
+    if (!confirm('Remove this processing node?')) return;
+    const r = await window.apiFetch('/api/nodes/' + btn.dataset.nodeId, {method: 'DELETE'});
+    const d = await r.json();
+    if (d.ok) location.reload(); else alert(d.message);
+  }));
+  document.getElementById('add-node-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await window.apiFetch('/api/nodes', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        name: document.getElementById('n-name').value,
+        node_type: 'nodeodm',
+        url: document.getElementById('n-url').value,
+        token: document.getElementById('n-token').value,
+        max_concurrency: parseInt(document.getElementById('n-max').value, 10) || 1
+      })
+    });
+    const d = await r.json();
+    if (d.ok) location.reload(); else alert(d.message);
+  });
+  document.querySelectorAll('.cancel-task-btn').forEach(btn => btn.addEventListener('click', async () => {
+    await window.apiFetch('/api/tasks/' + btn.dataset.taskId + '/cancel', {method: 'POST'});
+    location.reload();
+  }));
+  document.querySelectorAll('.retry-task-btn').forEach(btn => btn.addEventListener('click', async () => {
+    await window.apiFetch('/api/tasks/' + btn.dataset.taskId + '/retry', {method: 'POST'});
+    location.reload();
+  }));
+})();
+</script>
+{% endblock %}

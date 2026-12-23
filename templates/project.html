@@ -1,84 +1,555 @@
 {% extends "base.html" %}
 {% block title %}{{ project.project_name }} - AeroMap AI{% endblock %}
+{% block topbar_title %}Project: {{ project.project_name }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
 {% block content %}
-<div class="row" style="justify-content:space-between">
-  <h1>{{ project.project_name }}</h1>
-  <span class="badge {{ project.status }}" id="status-badge">{{ project.status }}</span>
-</div>
-<p class="muted">{{ project.location or 'No location' }}{% if project.description %} - {{ project.description }}{% endif %}<br>
-  Created {{ project.created_at }} &middot; {{ image_count }} images &middot; {{ total_size }} MB</p>
-
-<div class="card" id="progress-card"{% if project.status != 'Processing' %} style="display:none"{% endif %}>
-  <strong>Processing...</strong> <span id="pct">{{ project.progress }}%</span>
-  <div class="bar"><i id="bar" style="width:{{ project.progress }}%"></i></div>
-  <p class="muted" style="margin:.5rem 0 0">This can take a long time for large image sets. You can leave this page.</p>
-</div>
-
-<div class="grid cols-2">
-  <div class="card">
-    <h2>1. Upload drone images</h2>
-    <form method="post" enctype="multipart/form-data">
-      <input type="file" name="images" multiple accept=".jpg,.jpeg,.png,.jfif,.tif,.tiff" required>
-      <p><button class="btn" type="submit">Upload images</button></p>
-    </form>
+<div class="row between" style="margin-bottom:.75rem">
+  <div>
+    <h1 style="margin-bottom:.2rem">{{ project.project_name }}</h1>
+    <p class="muted small" style="margin:0">
+      {{ project.location or 'No location' }}
+      {% if project.client_name %} &middot; Client: {{ project.client_name }}{% endif %}
+      {% if project.survey_date %} &middot; Surveyed: {{ project.survey_date }}{% endif %}
+      &middot; {{ image_count }} images ({{ gps_count }} geotagged) &middot; {{ total_size }} MB
+    </p>
   </div>
-  <div class="card">
-    <h2>2. Create the orthomosaic</h2>
-    <form method="post" action="{{ url_for('generate_orthomosaic', project_id=project.id) }}">
-      <button class="btn" type="submit" {% if image_count < 2 or project.status == 'Processing' %}disabled{% endif %}>Generate with ODM (Docker)</button>
-      {% if image_count < 2 %}<span class="muted">Upload at least 2 images first.</span>{% endif %}
-    </form>
-    <p class="muted">Or upload a ready GeoTIFF made in WebODM or Metashape:</p>
-    <form method="post" enctype="multipart/form-data" action="{{ url_for('upload_ortho', project_id=project.id) }}">
-      <input type="file" name="ortho" accept=".tif,.tiff" required>
-      <p><button class="btn secondary" type="submit" {% if project.status == 'Processing' %}disabled{% endif %}>Upload orthomosaic (.tif)</button></p>
-    </form>
-  </div>
-</div>
-
-<div class="card">
-  <h2>Results</h2>
   <div class="row">
-    {% if has_map %}
-      <a class="btn" href="{{ url_for('map_viewer', project_id=project.id) }}">Open map &amp; measure</a>
-      <a class="btn secondary" href="{{ url_for('orthomosaic', project_id=project.id) }}">Orthomosaic details</a>
-      <a class="btn secondary" href="{{ url_for('orthomosaic_file', project_id=project.id) }}">Download GeoTIFF</a>
-    {% else %}
-      <span class="muted">The map is not ready yet.</span>
-    {% endif %}
-    <a class="btn secondary" href="{{ url_for('view_measurements', project_id=project.id) }}">Measurements</a>
-    <a class="btn flight" href="{{ url_for('live_view', project=project.id) }}">Live drone on this map</a>
+    <span class="badge {{ project.status }}" id="status-badge">{{ project.status }}</span>
+    {% if has_map %}<a class="btn" href="{{ url_for('map_viewer', project_id=project.id) }}">Open 2D Map</a>{% endif %}
+    <a class="btn flight" href="{{ url_for('live_view', project=project.id) }}">Live Drone</a>
   </div>
 </div>
 
-<h2>Images ({{ image_count }})</h2>
-{% if images %}
-<div class="thumbs">
-  {% for img in images %}
-  <div class="thumb">
-    <img loading="lazy" alt="" src="{{ url_for('static', filename='uploads/project_' ~ project.id ~ '/' ~ img.image_name) }}" onerror="this.style.visibility='hidden'">
-    {{ img.image_name }}
-    <form method="post" action="{{ url_for('delete_project_image', project_id=project.id, filename=img.image_name) }}">
-      <button class="btn danger small" type="submit">Remove</button>
+<div class="tabs" role="tablist">
+  <button class="tab-btn active" type="button" data-tab="overview">Overview</button>
+  <button class="tab-btn" type="button" data-tab="images">Images &amp; GPS ({{ image_count }})</button>
+  <button class="tab-btn" type="button" data-tab="process">Photogrammetry</button>
+  <button class="tab-btn" type="button" data-tab="tasks">Tasks &amp; Logs ({{ tasks|length }})</button>
+  <button class="tab-btn" type="button" data-tab="assets">Assets &amp; Elevation ({{ assets|length }})</button>
+</div>
+
+<!-- TAB: OVERVIEW -->
+<section class="tab-panel active" id="tab-overview">
+  <div class="grid cols-4" style="margin-bottom:1rem">
+    <div class="card stat"><div class="label">Images</div><b>{{ image_count }}</b><div class="sub">{{ gps_count }} with EXIF GPS</div></div>
+    <div class="card stat"><div class="label">Quality Warnings</div><b>{{ warn_count }}</b><div class="sub">{{ dup_count }} duplicates</div></div>
+    <div class="card stat"><div class="label">Processing Runs</div><b>{{ tasks|length }}</b><div class="sub">{{ assets|length }} output assets</div></div>
+    <div class="card stat"><div class="label">Storage</div><b>{{ total_size }} MB</b><div class="sub">CRS: {{ project.crs or 'EPSG:4326' }}</div></div>
+  </div>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Project Metadata</h2>
+      <form method="post" action="{{ url_for('edit_project', project_id=project.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid cols-2">
+          <div><label for="e-name">Project name</label><input id="e-name" type="text" name="project_name" value="{{ project.project_name }}" required></div>
+          <div><label for="e-client">Client</label><input id="e-client" type="text" name="client_name" value="{{ project.client_name or '' }}"></div>
+          <div><label for="e-loc">Location</label><input id="e-loc" type="text" name="location" value="{{ project.location or '' }}"></div>
+          <div><label for="e-date">Survey date</label><input id="e-date" type="date" name="survey_date" value="{{ project.survey_date or '' }}"></div>
+          <div><label for="e-drone">Drone model</label><input id="e-drone" type="text" name="drone_model" value="{{ project.drone_model or '' }}"></div>
+          <div><label for="e-cam">Camera info</label><input id="e-cam" type="text" name="camera_info" value="{{ project.camera_info or '' }}"></div>
+        </div>
+        <label for="e-crs">Coordinate Reference System</label>
+        <input id="e-crs" type="text" name="crs" value="{{ project.crs or 'EPSG:4326' }}">
+        <label for="e-desc">Description</label>
+        <textarea id="e-desc" name="description" rows="2">{{ project.description or '' }}</textarea>
+        <div class="row" style="margin-top:.8rem">
+          <button class="btn" type="submit">Save Metadata</button>
+          <a class="btn secondary" href="{{ url_for('view_measurements', project_id=project.id) }}">Measurements</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Quick Actions</h2>
+      <div class="row" style="margin-bottom:1rem">
+        {% if has_map %}
+          <a class="btn" href="{{ url_for('map_viewer', project_id=project.id) }}">Open Map &amp; Measure</a>
+          <a class="btn secondary" href="{{ url_for('orthomosaic', project_id=project.id) }}">Orthomosaic Info</a>
+          <a class="btn secondary" href="{{ url_for('orthomosaic_file', project_id=project.id) }}">Download GeoTIFF</a>
+        {% else %}
+          <span class="muted small">No orthomosaic map available yet. Upload images and run ODM, or import a GeoTIFF under Assets.</span>
+        {% endif %}
+      </div>
+      <div class="row">
+        <form class="inline" method="post" action="{{ url_for('duplicate_project', project_id=project.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn secondary small" type="submit">Duplicate Project</button>
+        </form>
+        <form class="inline" method="post" action="{{ url_for('archive_project', project_id=project.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn secondary small" type="submit">{% if project.archived %}Restore{% else %}Archive{% endif %}</button>
+        </form>
+        <form class="inline" method="post" action="{{ url_for('delete_project', id=project.id) }}"
+              onsubmit="return confirm('Delete this project and ALL images, tasks, and outputs?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn danger small" type="submit">Delete Project</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TAB: IMAGES & GPS -->
+<section class="tab-panel" id="tab-images">
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Upload Drone Imagery</h2>
+      <p class="muted small">Drag-and-drop, pick multiple files, or select a folder. Uploads use chunked resumable transfer with SHA-256 duplicate detection, EXIF GPS extraction, and blur/exposure checks (JPEG, PNG, TIFF).</p>
+      <div class="dropzone" id="dropzone">
+        <strong>Drop images here</strong>
+        <div class="muted small" style="margin:.35rem 0 .7rem">or select files / entire flight folder</div>
+        <div class="row" style="justify-content:center">
+          <label class="btn small" style="margin:0;cursor:pointer">Select Images<input id="file-picker" type="file" multiple accept=".jpg,.jpeg,.png,.jfif,.tif,.tiff" hidden></label>
+          <label class="btn secondary small" style="margin:0;cursor:pointer">Select Folder<input id="folder-picker" type="file" webkitdirectory multiple accept=".jpg,.jpeg,.png,.jfif,.tif,.tiff" hidden></label>
+        </div>
+      </div>
+      <div id="upload-queue" style="margin-top:.75rem"></div>
+      <div class="row" style="margin-top:.6rem">
+        <button class="btn secondary small hidden" id="retry-failed-btn" type="button">Retry Failed</button>
+        <button class="btn secondary small hidden" id="reload-after-upload" type="button">Refresh Gallery</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row between" style="margin-bottom:.4rem">
+        <h2 style="margin:0">Pre-Processing GPS Footprint</h2>
+        <span class="badge">{{ gps_count }} / {{ image_count }} geotagged</span>
+      </div>
+      <div class="gps-map-wrap"><div id="gps-map"></div></div>
+      <p class="muted small" style="margin:.45rem 0 0">Points are extracted directly from real image EXIF GPS tags (WGS84 decimal degrees).</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Image Gallery ({{ image_count }})</h2>
+    {% if images %}
+    <div class="thumbs">
+      {% for img in images %}
+      <div class="thumb">
+        <img loading="lazy" alt="" src="{{ url_for('media_upload', project_id=project.id, filename=img.image_name) }}" onerror="this.style.visibility='hidden'">
+        <div class="fname" title="{{ img.original_name or img.image_name }}">{{ img.original_name or img.image_name }}</div>
+        <div class="muted small">
+          {% if img.width and img.height %}{{ img.width }}×{{ img.height }}{% endif %}
+          {% if img.file_size %} &middot; {{ '%.2f'|format(img.file_size / 1048576) }} MB{% endif %}
+        </div>
+        <div class="row" style="gap:.25rem;margin:.3rem 0">
+          {% if img.lat is not none and img.lon is not none %}<span class="badge ok">GPS</span>{% else %}<span class="badge">No GPS</span>{% endif %}
+          {% if img.exposure_status %}<span class="badge {{ img.exposure_status }}" title="Blur var: {{ img.blur_score }}">{{ img.exposure_status }}</span>{% endif %}
+          {% if img.is_duplicate %}<span class="badge stale">Duplicate</span>{% endif %}
+        </div>
+        {% if img.quality_score is not none %}<div class="muted small">CV score: {{ img.quality_score }}/100</div>{% endif %}
+        <form method="post" action="{{ url_for('delete_project_image', project_id=project.id, filename=img.image_name) }}" style="margin-top:.35rem">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn danger small" type="submit">Remove</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">No images uploaded yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<!-- TAB: PHOTOGRAMMETRY -->
+<section class="tab-panel" id="tab-process">
+  <div class="card">
+    <h2>Start New Photogrammetry Processing Task</h2>
+    <p class="muted small">Each run creates an isolated task directory so previous outputs are never overwritten. Progress percentages are only displayed when reported by the engine (never fabricated).</p>
+    {% if image_count < 2 %}
+      <div class="notice">Upload at least <strong>2 valid images</strong> before starting photogrammetry processing.</div>
+    {% endif %}
+    <form method="post" action="{{ url_for('generate_orthomosaic', project_id=project.id) }}" id="odm-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="options_json" id="options-json-input" value="{}">
+      <div class="grid cols-3">
+        <div>
+          <label for="task-name">Task name</label>
+          <input id="task-name" type="text" name="task_name" placeholder="e.g. Standard Mapping Run #1">
+        </div>
+        <div>
+          <label for="preset-select">Processing preset</label>
+          <select id="preset-select" name="preset">
+            {% for pid, meta in presets.items() %}
+            <option value="{{ pid }}" {% if pid == 'standard' %}selected{% endif %}>{{ meta.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="node-select">Processing node</label>
+          <select id="node-select" name="node_id">
+            {% for n in nodes %}
+            <option value="{{ n.id }}">{{ n.name }} ({{ n.node_type }} · {{ n.status }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <p class="muted small" id="preset-desc" style="margin:.45rem 0 .8rem"></p>
+
+      <details style="margin-bottom:.9rem">
+        <summary style="cursor:pointer;font-weight:600">Advanced Validated ODM Options</summary>
+        <div class="grid cols-3" id="adv-options" style="margin-top:.7rem"></div>
+      </details>
+
+      <button class="btn" type="submit" {% if image_count < 2 %}disabled{% endif %}>Queue Processing Task</button>
     </form>
   </div>
-  {% endfor %}
-</div>
-{% else %}
-<p class="muted">No images yet. Upload your drone photos above.</p>
-{% endif %}
+</section>
+
+<!-- TAB: TASKS & LOGS -->
+<section class="tab-panel" id="tab-tasks">
+  <div class="card">
+    <h2>Processing Task History</h2>
+    {% if tasks %}
+    <div class="table-wrap"><table>
+      <tr><th>ID</th><th>Task</th><th>Preset</th><th>Node</th><th>Stage</th><th>Progress</th><th>Status</th><th>Actions</th></tr>
+      {% for t in tasks %}
+      <tr>
+        <td class="mono">#{{ t.id }}</td>
+        <td><strong>{{ t.task_name }}</strong><div class="muted small">{{ t.image_count }} images &middot; {{ t.created_at }}</div>{% if t.error_message %}<div class="small" style="color:var(--danger)">{{ t.error_message }}</div>{% endif %}</td>
+        <td class="mono">{{ t.preset }}</td>
+        <td>{{ t.node_name or t.backend }}</td>
+        <td>{{ t.stage or '-' }}</td>
+        <td>{% if t.progress_pct is not none %}{{ t.progress_pct }}%{% else %}<span class="muted small">N/A</span>{% endif %}</td>
+        <td><span class="badge {{ t.status }}">{{ t.status }}</span></td>
+        <td>
+          <div class="row">
+            <button class="btn secondary small view-logs-btn" type="button" data-task-id="{{ t.id }}">Logs</button>
+            {% if t.status in ('Queued', 'Preparing', 'Running', 'Post-Processing') %}
+              <button class="btn danger small cancel-task-btn" type="button" data-task-id="{{ t.id }}">Cancel</button>
+            {% else %}
+              <button class="btn secondary small retry-task-btn" type="button" data-task-id="{{ t.id }}">Retry</button>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+    <p class="muted">No tasks queued yet. Switch to the Photogrammetry tab to start a run.</p>
+    {% endif %}
+  </div>
+
+  <div class="card hidden" id="log-card">
+    <div class="row between">
+      <h2 style="margin:0">Live Task Log — <span id="log-task-label"></span></h2>
+      <button class="btn secondary small" id="close-logs-btn" type="button">Close</button>
+    </div>
+    <pre class="log-console" id="log-output">Select a task to view real engine logs...</pre>
+  </div>
+</section>
+
+<!-- TAB: ASSETS & ELEVATION -->
+<section class="tab-panel" id="tab-assets">
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Import External Orthomosaic (.tif)</h2>
+      <p class="muted small">Upload a georeferenced RGB GeoTIFF generated by WebODM, Metashape, or Pix4D. Files are validated before replacing existing maps.</p>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('upload_ortho', project_id=project.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="ortho" accept=".tif,.tiff" required>
+        <p style="margin-bottom:0"><button class="btn" type="submit">Validate &amp; Import Orthomosaic</button></p>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Import External DSM / DTM (.tif)</h2>
+      <p class="muted small">Generates colorized elevation tiles, hillshade overlay, and real min/max/mean/std statistics when <code>rasterio</code> &amp; <code>mercantile</code> are installed.</p>
+      <form id="dem-import-form">
+        <div class="grid cols-2">
+          <div><label for="dem-kind">Model type</label><select id="dem-kind" name="kind"><option value="dsm">DSM (Surface Model)</option><option value="dtm">DTM (Terrain Model)</option></select></div>
+          <div><label for="dem-file">GeoTIFF file</label><input id="dem-file" type="file" name="dem" accept=".tif,.tiff" required></div>
+        </div>
+        <p style="margin-bottom:0"><button class="btn secondary" type="submit">Import DEM</button> <span class="small muted" id="dem-import-msg"></span></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Generated &amp; Imported Assets</h2>
+    {% if assets %}
+    <div class="table-wrap"><table>
+      <tr><th>Asset</th><th>Type</th><th>CRS</th><th>Dimensions / GSD</th><th>Size</th><th></th></tr>
+      {% for a in assets %}
+      <tr>
+        <td><strong>{{ a.name }}</strong><div class="muted small">{{ a.created_at }}</div></td>
+        <td class="mono">{{ a.asset_type }}</td>
+        <td class="mono">{{ a.crs or '-' }}</td>
+        <td class="small">{% if a.width %}{{ a.width }}×{{ a.height }}{% else %}-{% endif %}{% if a.gsd_cm %} &middot; {{ a.gsd_cm }} cm/px{% endif %}</td>
+        <td class="small">{% if a.file_size %}{{ '%.2f'|format(a.file_size / 1048576) }} MB{% else %}-{% endif %}</td>
+        <td><a class="btn secondary small" href="{{ url_for('download_asset', asset_id=a.id) }}">Download</a></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}
+    <p class="muted">No assets registered yet.</p>
+    {% endif %}
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}
-{% if project.status == 'Processing' %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-(function poll(){
-  fetch("{{ url_for('project_status', project_id=project.id) }}").then(r => r.json()).then(d => {
-    document.getElementById('bar').style.width = d.progress + '%';
-    document.getElementById('pct').textContent = d.progress + '%';
-    if (d.status === 'Processing') { setTimeout(poll, 2000); } else { location.reload(); }
-  }).catch(() => setTimeout(poll, 4000));
+(() => {
+  const PROJECT_ID = {{ project.id }};
+  const CATALOG = {{ catalog|tojson }};
+  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB resumable chunks
+
+  // ---- Tabs
+  let gpsMapInit = false;
+  function activateTab(name) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name === 'images' && !gpsMapInit) { gpsMapInit = true; initGpsMap(); }
+  }
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => activateTab(b.dataset.tab)));
+
+  // ---- Pre-processing GPS Map
+  async function initGpsMap() {
+    const map = L.map('gps-map').setView([22.5, 80], 4);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {maxZoom: 20, attribution: '&copy; Esri'}).addTo(map);
+    try {
+      const res = await fetch('/api/projects/' + PROJECT_ID + '/images/geojson');
+      const fc = await res.json();
+      if (fc.features && fc.features.length) {
+        const layer = L.geoJSON(fc, {
+          pointToLayer: (feat, latlng) => {
+            const p = feat.properties;
+            const color = p.is_duplicate ? '#ea580c' : (p.exposure_status === 'ok' ? '#22c55e' : '#f59e0b');
+            return L.circleMarker(latlng, {radius: 6, fillColor: color, color: '#fff', weight: 1.5, fillOpacity: .9});
+          },
+          onEachFeature: (feat, lyr) => {
+            const p = feat.properties;
+            lyr.bindPopup('<b>' + (p.name || 'Image') + '</b><br>Alt: ' + (p.alt ?? '-') + ' m<br>Status: ' + (p.exposure_status || '-'));
+          }
+        }).addTo(map);
+        if (fc.bounds) map.fitBounds(fc.bounds, {padding: [24, 24]});
+        else map.fitBounds(layer.getBounds(), {padding: [24, 24]});
+      }
+    } catch (e) {}
+  }
+
+  // ---- Resumable Chunked Uploader
+  const queueEl = document.getElementById('upload-queue');
+  const retryBtn = document.getElementById('retry-failed-btn');
+  const reloadBtn = document.getElementById('reload-after-upload');
+  const failedItems = [];
+
+  function addUploadRow(file) {
+    const row = document.createElement('div');
+    row.className = 'upload-item';
+    row.innerHTML = '<span class="name"></span><div class="prog"><div class="bar"><i></i></div></div><span class="badge">Queued</span>';
+    row.querySelector('.name').textContent = file.name + ' (' + (file.size / 1048576).toFixed(2) + ' MB)';
+    queueEl.prepend(row);
+    return row;
+  }
+
+  async function uploadSingleFile(file, row) {
+    const bar = row.querySelector('.bar > i');
+    const badge = row.querySelector('.badge');
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+    badge.className = 'badge Running'; badge.textContent = 'Uploading';
+
+    const initRes = await window.apiFetch('/api/uploads/init', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({project_id: PROJECT_ID, filename: file.name, total_size: file.size, total_chunks: totalChunks})
+    });
+    const init = await initRes.json();
+    if (!init.ok) throw new Error(init.message || 'Init failed');
+
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * CHUNK_SIZE;
+      const blob = file.slice(start, Math.min(file.size, start + CHUNK_SIZE));
+      const fd = new FormData();
+      fd.append('session_id', init.session_id);
+      fd.append('chunk_index', String(i));
+      fd.append('chunk', blob, file.name);
+      let ok = false;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const cr = await window.apiFetch('/api/uploads/chunk', {method: 'POST', body: fd});
+          const cd = await cr.json();
+          if (cd.ok) { ok = true; break; }
+        } catch (e) {}
+      }
+      if (!ok) throw new Error('Chunk ' + i + ' failed after 3 attempts');
+      bar.style.width = Math.round(((i + 1) / totalChunks) * 100) + '%';
+    }
+
+    const doneRes = await window.apiFetch('/api/uploads/complete', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({session_id: init.session_id})
+    });
+    const done = await doneRes.json();
+    if (!done.ok) throw new Error(done.error || done.message || 'Validation failed');
+    bar.style.width = '100%';
+    badge.className = 'badge ' + (done.is_duplicate ? 'stale' : 'ok');
+    badge.textContent = done.is_duplicate ? 'Duplicate' : (done.has_gps ? 'OK · GPS' : 'OK · No GPS');
+    reloadBtn.classList.remove('hidden');
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => /\.(jpe?g|png|jfif|tiff?)$/i.test(f.name));
+    for (const file of files) {
+      const row = addUploadRow(file);
+      try {
+        await uploadSingleFile(file, row);
+      } catch (err) {
+        const badge = row.querySelector('.badge');
+        badge.className = 'badge Failed';
+        badge.textContent = 'Failed';
+        badge.title = err.message;
+        failedItems.push({file, row});
+        retryBtn.classList.remove('hidden');
+      }
+    }
+  }
+
+  const dz = document.getElementById('dropzone');
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+  dz.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+  document.getElementById('file-picker').addEventListener('change', e => handleFiles(e.target.files));
+  document.getElementById('folder-picker').addEventListener('change', e => handleFiles(e.target.files));
+  reloadBtn.addEventListener('click', () => location.reload());
+  retryBtn.addEventListener('click', async () => {
+    const items = failedItems.splice(0, failedItems.length);
+    retryBtn.classList.add('hidden');
+    for (const it of items) {
+      try { await uploadSingleFile(it.file, it.row); }
+      catch (err) { failedItems.push(it); retryBtn.classList.remove('hidden'); }
+    }
+  });
+
+  // ---- ODM Preset & Advanced Option Builder
+  const presetSelect = document.getElementById('preset-select');
+  const presetDesc = document.getElementById('preset-desc');
+  const advWrap = document.getElementById('adv-options');
+  const optsInput = document.getElementById('options-json-input');
+
+  function renderAdvancedOptions(presetId) {
+    const preset = CATALOG.presets.find(p => p.id === presetId) || CATALOG.presets[0];
+    presetDesc.textContent = preset ? preset.description : '';
+    const defaults = preset ? preset.options : {};
+    advWrap.innerHTML = '';
+    Object.entries(CATALOG.options).forEach(([key, spec]) => {
+      const wrap = document.createElement('div');
+      const lbl = document.createElement('label');
+      lbl.textContent = spec.label;
+      lbl.title = spec.description;
+      const val = key in defaults ? defaults[key] : spec.default;
+      let input;
+      if (spec.type === 'bool') {
+        input = document.createElement('select');
+        input.innerHTML = '<option value="false">Off</option><option value="true">On</option>';
+        input.value = val ? 'true' : 'false';
+      } else if (spec.type === 'choice') {
+        input = document.createElement('select');
+        spec.choices.forEach(c => {
+          const o = document.createElement('option'); o.value = c; o.textContent = c; input.appendChild(o);
+        });
+        input.value = String(val);
+      } else {
+        input = document.createElement('input');
+        input.type = 'number';
+        if (spec.min !== undefined) input.min = spec.min;
+        if (spec.max !== undefined) input.max = spec.max;
+        input.step = spec.type === 'float' ? 'any' : '1';
+        input.value = String(val);
+      }
+      input.dataset.optKey = key;
+      input.dataset.optType = spec.type;
+      wrap.append(lbl, input);
+      advWrap.appendChild(wrap);
+    });
+  }
+  presetSelect.addEventListener('change', () => renderAdvancedOptions(presetSelect.value));
+  renderAdvancedOptions(presetSelect.value);
+
+  document.getElementById('odm-form').addEventListener('submit', () => {
+    const obj = {};
+    advWrap.querySelectorAll('[data-opt-key]').forEach(el => {
+      const t = el.dataset.optType;
+      const k = el.dataset.optKey;
+      if (t === 'bool') obj[k] = el.value === 'true';
+      else if (t === 'int') obj[k] = parseInt(el.value, 10);
+      else if (t === 'float') obj[k] = parseFloat(el.value);
+      else obj[k] = el.value;
+    });
+    optsInput.value = JSON.stringify(obj);
+  });
+
+  // ---- Task Logs / Cancel / Retry
+  let logTimer = null, logAfterId = 0, activeLogTaskId = null;
+  const logCard = document.getElementById('log-card');
+  const logOut = document.getElementById('log-output');
+
+  async function pollLogs() {
+    if (!activeLogTaskId) return;
+    try {
+      const r = await fetch('/api/tasks/' + activeLogTaskId + '/logs?after_id=' + logAfterId);
+      const d = await r.json();
+      if (d.ok && d.logs.length) {
+        if (logAfterId === 0) logOut.textContent = '';
+        d.logs.forEach(l => {
+          logOut.textContent += '[' + l.created_at + '] [' + l.level + '] ' + l.message + '\n';
+          logAfterId = Math.max(logAfterId, l.id);
+        });
+        logOut.scrollTop = logOut.scrollHeight;
+      }
+    } catch (e) {}
+  }
+
+  document.querySelectorAll('.view-logs-btn').forEach(btn => btn.addEventListener('click', () => {
+    activeLogTaskId = btn.dataset.taskId;
+    logAfterId = 0;
+    logOut.textContent = 'Loading logs...';
+    document.getElementById('log-task-label').textContent = 'Task #' + activeLogTaskId;
+    logCard.classList.remove('hidden');
+    if (logTimer) clearInterval(logTimer);
+    pollLogs();
+    logTimer = setInterval(pollLogs, 2000);
+  }));
+  document.getElementById('close-logs-btn').addEventListener('click', () => {
+    if (logTimer) clearInterval(logTimer);
+    activeLogTaskId = null;
+    logCard.classList.add('hidden');
+  });
+
+  document.querySelectorAll('.cancel-task-btn').forEach(btn => btn.addEventListener('click', async () => {
+    if (!confirm('Cancel task #' + btn.dataset.taskId + '?')) return;
+    const r = await window.apiFetch('/api/tasks/' + btn.dataset.taskId + '/cancel', {method: 'POST'});
+    const d = await r.json();
+    alert(d.message || (d.ok ? 'Cancelled' : 'Error'));
+    location.reload();
+  }));
+  document.querySelectorAll('.retry-task-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const r = await window.apiFetch('/api/tasks/' + btn.dataset.taskId + '/retry', {method: 'POST'});
+    const d = await r.json();
+    if (d.ok) location.reload();
+    else alert(d.message || 'Retry failed');
+  }));
+
+  // ---- External DEM Import
+  document.getElementById('dem-import-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('dem-import-msg');
+    msg.textContent = 'Uploading & inspecting...';
+    const fd = new FormData(e.target);
+    const r = await window.apiFetch('/api/projects/' + PROJECT_ID + '/import-dem', {method: 'POST', body: fd});
+    const d = await r.json();
+    if (d.ok) {
+      msg.textContent = d.warning || 'Imported successfully!';
+      setTimeout(() => location.reload(), 1000);
+    } else {
+      msg.textContent = 'Error: ' + (d.message || 'Failed');
+    }
+  });
 })();
 </script>
-{% endif %}
 {% endblock %}

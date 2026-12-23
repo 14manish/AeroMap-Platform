@@ -1,15 +1,21 @@
 {% extends "base.html" %}
+{% block public_content %}
+<section class="hero">
+  <h1>Professional drone mapping, photogrammetry &amp; GIS platform.</h1>
+  <p class="muted">Upload geolocated drone imagery, process orthomosaics &amp; elevation models with ODM/NodeODM, verify geodesic measurements, export reports, and monitor drones live.</p>
+  <div class="row" style="margin-top:1rem">
+    <a class="btn" href="{{ url_for('signup') }}">Create an account</a>
+    <a class="btn secondary" href="{{ url_for('login') }}">Log in</a>
+  </div>
+</section>
+{% endblock %}
 {% block content %}
 <section class="hero">
-  <h1>Turn drone photos into a measurable map.</h1>
-  <p class="muted">Upload your images, build an orthomosaic, measure plot areas, export reports, and watch your drone fly live on the map.</p>
-  <div class="row">
-    {% if session.user_id %}
-      <a class="btn" href="{{ url_for('dashboard') }}">Open dashboard</a>
-    {% else %}
-      <a class="btn" href="{{ url_for('signup') }}">Create an account</a>
-      <a class="btn secondary" href="{{ url_for('login') }}">Log in</a>
-    {% endif %}
+  <h1>Welcome back, {{ session.username }}.</h1>
+  <p class="muted">Jump straight into your mapping workspace, processing queue, or live drone telemetry.</p>
+  <div class="row" style="margin-top:1rem">
+    <a class="btn" href="{{ url_for('dashboard') }}">Open dashboard</a>
+    <a class="btn flight" href="{{ url_for('live_view') }}">Live drone</a>
   </div>
 </section>
 {% endblock %}

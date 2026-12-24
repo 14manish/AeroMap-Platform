@@ -107,14 +107,6 @@ OPTION_SPECS: dict[str, dict[str, Any]] = {
         "label": "Mesh Octree Depth",
         "description": "Poisson surface reconstruction depth.",
     },
-    "texturing-data-term": {
-        "type": "choice",
-        "choices": ["gmi", "area"],
-        "default": "gmi",
-        "category": "mesh",
-        "label": "Texturing Data Term",
-        "description": "Texture blending objective.",
-    },
     "auto-boundary": {
         "type": "bool",
         "default": True,

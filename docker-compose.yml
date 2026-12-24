@@ -80,7 +80,7 @@ services:
       MINIO_ROOT_USER: "${MINIO_ROOT_USER:-aeromap_minio}"
       MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-change_me_minio}"
     ports:
-      - "9001:9001"
+      - "${MINIO_CONSOLE_PORT:-9011}:9001"
     volumes:
       - minio_data:/data
     restart: unless-stopped
@@ -89,7 +89,7 @@ services:
     image: opendronemap/nodeodm:latest
     container_name: aeromap-nodeodm
     ports:
-      - "3000:3000"
+      - "${NODEODM_PORT:-3002}:3000"
     restart: unless-stopped
 
   nginx:

@@ -1,26 +1,28 @@
 # AeroMap AI — Test Report
 
-**Date:** 2026-12-23  
+**Date:** 2026-12-24  
 **Branch:** `dev/platform-upgrade`  
 **Environment:** Windows, Python 3.14.6, pytest 9.1.1, 16 CPUs
 
 ---
 
-## Phase 6 Combined Verification Run (`tests/test_phase1.py` – `tests/test_phase6.py`)
+## Unlocked Runtime Verification Run (`tests/test_env_unlocked.py` + previously skipped/affected tests)
 
-- Full run: `python -m pytest -v tests/test_phase1.py ... tests/test_phase6.py` → 25 passed, 1 version-assertion mismatch (`schema_version == 5` vs bumped `6` in `tests/test_phase5.py`).
-- Updated `tests/test_phase5.py` to assert `db_mod.LATEST_SCHEMA_VERSION` and re-ran → **1 passed (2.07s)**.
-- Combined verified total: **26/26 tests passing, 0 warnings.**
+All 8 previously missing packages are now **installed and verified live** on Python 3.14.6:
+- `rasterio 1.5.2`, `mercantile 1.2.1` (real RGB XYZ tiles, DEM colorized + hillshade tiles, COG conversion)
+- `reportlab 5.2.0` (real `%PDF-` measurement & Survey Report PDFs)
+- `openpyxl 3.1.5` (real `.xlsx` workbook exports)
+- `pymavlink 2.4.50` (`mavutil.mavlink_connection` verified)
+- `laspy 2.7.0` + `lazrs 0.8.2` (real compressed `.laz` write/read/stream roundtrip)
+- `scikit-learn 1.10.0` + `onnxruntime 1.32.0` (real ONNX Model Registry, validation & CPU inference pipeline)
 
-### Phase 6 Test Cases (`tests/test_phase6.py`)
+**Targeted Run:** `python -m pytest -v test_phase2::... test_phase4::... test_phase6::... tests/test_env_unlocked.py`  
+**Result:** **7 passed, 0 failed, 1 harmless `rasterio` warning** (on intentional no-CRS TIFF rejection test).
 
-| Test | What It Verified | Result |
-|---|---|---|
-| `test_image_quality_and_spatial_coverage_audit` | Aggregates blurry, duplicate, missing-GPS counts, computes UTM convex hull coverage area, nearest-neighbor spacing, readiness status | PASSED |
-| `test_stockpile_and_change_cluster_detectors` | Analytical 2-mound DEM (`400 + 864 = 1264 m³`) detected as 2 GeoJSON polygons; aligned change clusters labeled `fill_raised` | PASSED |
-| `test_phase6_http_ai_workflow_grounded_assistant_and_isolation` | `/ai/<pid>`, honest HTTP 503 `model_unavailable` gate when ONNX/PyTorch weights absent, image audit, stockpile detect + approve review, grounded AI Survey Assistant answers with cited DB sources & refusal on unknown query, chat history persistence, cross-user 404 isolation | PASSED |
+**Bug Fixed During Verification:**
+- `app.py` `/api/projects/<pid>/import-dem` passed `task_id=0` to `register_raster_asset(...)` when `rasterio` + `mercantile` were installed, triggering `sqlite3.IntegrityError: FOREIGN KEY constraint failed`. Fixed to pass `task_id=None`.
+- `tests/test_phase2.py` updated no-CRS regex to accept both `rasterio` (`no coordinate reference system`) and Pillow fallback (`missing georeferencing`).
 
-### Live Flask Boot Probe (`http://127.0.0.1:5067`)
-- `GET /ai` (unauth) → `302`
-- `GET /api/ai/capabilities` (unauth) → `401`
-- `GET /api/health` → `200` (`{'ok': True, 'schema_version': 6}`)
+## Remaining External Prerequisites
+- **Docker Desktop daemon** — Installed CLI (`29.5.3`), but Docker Desktop engine is currently stopped (`//./pipe/dockerDesktopLinuxEngine` not running). Start Docker Desktop to run `docker compose up -d --build` (PostGIS, Valkey/Redis, MinIO, NodeODM, Nginx).
+- **Trained `.onnx` building/road model weights** — `onnxruntime` is installed and the upload/validation/inference pipeline is live; upload your trained `.onnx` file via `/ai` → ONNX Model Registry (stored in `storage/models/`).

@@ -13,15 +13,35 @@
 </div>
 
 <div class="card">
-  <h2>Installed AI Runtimes &amp; Analyzers</h2>
-  <div class="row">
+  <h2>Installed AI Runtimes &amp; ONNX Model Registry</h2>
+  <div class="row" style="margin-bottom:.65rem">
     {% for k, ok in ai_caps.available_analyzers.items() %}
     <span class="badge {{ 'ok' if ok else 'Failed' }}">{{ k }}: {{ 'ready' if ok else 'unavailable' }}</span>
     {% endfor %}
+    <span class="badge">onnxruntime: {{ 'ready' if ai_caps.onnxruntime else 'missing' }}</span>
+    <span class="badge">sklearn: {{ 'ready' if ai_caps.sklearn else 'missing' }}</span>
     <span class="badge">weights: {{ ai_caps.installed_weights|length }}</span>
   </div>
-  {% if not ai_caps.available_analyzers.ml_object_detection %}
-  <p class="muted small" style="margin:.45rem 0 0">Building/road ML models require local <code>.onnx</code>/<code>.pt</code> weights in <code>{{ ai_caps.models_dir }}</code> plus <code>onnxruntime</code> or <code>torch</code>. No fake detections are generated.</p>
+  <form id="model-upload-form" class="row" style="margin-bottom:.5rem">
+    <input type="file" name="model" accept=".onnx" required style="width:auto">
+    <button class="btn secondary small" type="submit">Upload &amp; Validate .onnx Model</button>
+    <span class="small muted" id="model-msg"></span>
+  </form>
+  {% if models %}
+    <div class="table-wrap" style="margin-top:.5rem"><table>
+      <tr><th>Model</th><th>Format</th><th>Size</th><th>Status</th><th></th></tr>
+      {% for m in models %}
+      <tr>
+        <td class="mono small">{{ m.name }}</td>
+        <td>{{ m.format|upper }}</td>
+        <td>{{ m.size_mb }} MB</td>
+        <td><span class="badge {{ 'ok' if m.loadable else 'Failed' }}">{{ 'Loadable' if m.loadable else 'Unavailable' }}</span></td>
+        <td><button class="btn danger small del-model-btn" type="button" data-name="{{ m.name }}">Remove</button></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+  {% else %}
+    <p class="muted small" style="margin:.35rem 0 0">ONNX Runtime is ready. Upload a trained building/road segmentation or detection <code>.onnx</code> file above (stored in <code>{{ ai_caps.models_dir }}</code>) to run real local CPU inference. No fake detections are generated.</p>
   {% endif %}
 </div>
 
@@ -51,6 +71,16 @@
           <select id="ch-base" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
           <select id="ch-cmp" style="flex:1">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
           <button class="btn secondary small" id="btn-changes" type="button">Detect</button>
+        </div>
+      </div>
+      {% endif %}
+      {% if models and images %}
+      <div style="border-top:1px solid var(--line);padding-top:.75rem;margin-top:.75rem">
+        <h3>Run ONNX Model Inference</h3>
+        <div class="row">
+          <select id="ml-model" style="flex:1">{% for m in models if m.loadable %}<option value="{{ m.name }}">{{ m.name }}</option>{% endfor %}</select>
+          <select id="ml-img" style="flex:1">{% for im in images %}<option value="{{ im.id }}">{{ im.original_name or im.image_name }}</option>{% endfor %}</select>
+          <button class="btn small" id="btn-ml-run" type="button">Run</button>
         </div>
       </div>
       {% endif %}
@@ -122,7 +152,35 @@
   document.getElementById('proj-select').addEventListener('change', e => {
     location.href = e.target.value ? '/ai/' + e.target.value : '/ai';
   });
+  document.getElementById('model-upload-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const m = document.getElementById('model-msg');
+    m.textContent = 'Validating ONNX model...';
+    const r = await window.apiFetch('/api/ai/models/upload', {method: 'POST', body: new FormData(e.target)});
+    const d = await r.json();
+    if (d.ok) { m.textContent = 'Uploaded!'; setTimeout(() => location.reload(), 500); }
+    else m.textContent = 'Error: ' + (d.message || 'Failed');
+  });
+  document.querySelectorAll('.del-model-btn').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Remove model ' + b.dataset.name + '?')) return;
+    await window.apiFetch('/api/ai/models/' + encodeURIComponent(b.dataset.name), {method: 'DELETE'});
+    location.reload();
+  }));
   {% if selected_project %}
+  document.getElementById('btn-ml-run')?.addEventListener('click', async () => {
+    const m = document.getElementById('ai-msg');
+    m.textContent = 'Running real ONNX inference...';
+    const r = await window.apiFetch(`/api/projects/{{ selected_project.id }}/ai/detect-ml`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        model_name: document.getElementById('ml-model').value,
+        image_id: parseInt(document.getElementById('ml-img').value, 10),
+      })
+    });
+    const d = await r.json();
+    if (d.ok) { m.textContent = 'Inference complete!'; setTimeout(() => location.reload(), 500); }
+    else m.textContent = 'Error: ' + (d.message || 'Failed');
+  });
   const PID = {{ selected_project.id }};
   const msg = document.getElementById('ai-msg');
   document.getElementById('btn-img-audit')?.addEventListener('click', async () => {

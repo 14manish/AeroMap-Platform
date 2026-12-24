@@ -103,7 +103,7 @@ def test_analytical_dem_elevation_height_profile_slope(tmp_path):
     # Non-georeferenced TIFF MUST be rejected
     plain = tmp_path / "no_crs.tif"
     Image.fromarray(dem.astype(np.float32), mode="F").save(plain, format="TIFF")
-    with pytest.raises(ValueError, match="missing georeferencing"):
+    with pytest.raises(ValueError, match=r"(missing georeferencing|no coordinate reference system)"):
         read_dem_grid(plain)
 
     arr, tr, crs, _ = read_dem_grid(tif)

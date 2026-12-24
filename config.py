@@ -18,6 +18,7 @@ PRIVATE_UPLOAD_ROOT = STORAGE_ROOT / "uploads"
 CHUNK_UPLOAD_ROOT = STORAGE_ROOT / "chunks"
 ASSETS_ROOT = STORAGE_ROOT / "assets"
 TILES_ROOT = STORAGE_ROOT / "tiles"
+MODELS_ROOT = STORAGE_ROOT / "models"
 
 
 def _load_secret_key():
@@ -84,5 +85,6 @@ def ensure_runtime_dirs():
         CHUNK_UPLOAD_ROOT,
         ASSETS_ROOT,
         TILES_ROOT,
+        MODELS_ROOT,
     ):
         folder.mkdir(parents=True, exist_ok=True)

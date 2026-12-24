@@ -28,11 +28,127 @@ def _has(pkg: str) -> bool:
     return importlib.util.find_spec(pkg) is not None
 
 
+def _models_dir() -> Path:
+    d = getattr(config, "MODELS_ROOT", config.STORAGE_ROOT / "models")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def list_installed_models() -> list[dict]:
+    """List real local ONNX/PyTorch model weight files inside storage/models/."""
+    models_dir = _models_dir()
+    out = []
+    for f in sorted(models_dir.iterdir()):
+        if not f.is_file() or f.suffix.lower() not in (".onnx", ".pt", ".pth"):
+            continue
+        item = {
+            "name": f.name,
+            "format": f.suffix.lower().lstrip("."),
+            "size_mb": round(f.stat().st_size / (1024 * 1024), 2),
+            "loadable": False,
+            "inputs": [],
+            "outputs": [],
+        }
+        if f.suffix.lower() == ".onnx" and _has("onnxruntime"):
+            try:
+                info = inspect_onnx_model(f)
+                item["loadable"] = True
+                item["inputs"] = info["inputs"]
+                item["outputs"] = info["outputs"]
+            except Exception as exc:
+                item["error"] = str(exc)[:200]
+        elif f.suffix.lower() in (".pt", ".pth"):
+            item["loadable"] = _has("torch")
+        out.append(item)
+    return out
+
+
+def inspect_onnx_model(model_path: Path) -> dict:
+    """Validate and inspect a real ONNX model using onnxruntime."""
+    if not _has("onnxruntime"):
+        raise RuntimeError("onnxruntime is not installed. Run: pip install onnxruntime")
+    import onnxruntime as ort
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    return {
+        "inputs": [{"name": i.name, "shape": list(i.shape), "type": i.type} for i in sess.get_inputs()],
+        "outputs": [{"name": o.name, "shape": list(o.shape), "type": o.type} for o in sess.get_outputs()],
+        "providers": sess.get_providers(),
+    }
+
+
+def run_onnx_inference(model_path: Path, image_path: Path) -> dict:
+    """Execute real CPU ONNX Runtime inference on an image file (no fake detections)."""
+    if not _has("onnxruntime"):
+        raise RuntimeError("onnxruntime is not installed.")
+    import onnxruntime as ort
+    from PIL import Image
+
+    model_path = Path(model_path)
+    image_path = Path(image_path)
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Model file not found: {model_path.name}")
+    if not image_path.is_file():
+        raise FileNotFoundError(f"Image file not found: {image_path.name}")
+
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    inp = sess.get_inputs()[0]
+    shape = inp.shape
+    # Determine expected spatial input dimensions cleanly (NCHW or NHWC)
+    if len(shape) == 4:
+        if shape[1] in (1, 3):  # NCHW
+            layout = "NCHW"
+            c_exp = int(shape[1])
+            h_exp = int(shape[2]) if isinstance(shape[2], int) and shape[2] > 0 else 512
+            w_exp = int(shape[3]) if isinstance(shape[3], int) and shape[3] > 0 else 512
+        else:  # NHWC
+            layout = "NHWC"
+            h_exp = int(shape[1]) if isinstance(shape[1], int) and shape[1] > 0 else 512
+            w_exp = int(shape[2]) if isinstance(shape[2], int) and shape[2] > 0 else 512
+            c_exp = int(shape[3]) if isinstance(shape[3], int) and shape[3] > 0 else 3
+    else:
+        raise ValueError(f"Unsupported ONNX input shape {shape}; expected 4D image tensor (NCHW/NHWC).")
+
+    with Image.open(image_path) as img:
+        img = img.convert("L" if c_exp == 1 else "RGB").resize((w_exp, h_exp), Image.Resampling.BILINEAR)
+        arr = np.asarray(img, dtype=np.float32) / 255.0
+    if c_exp == 1:
+        arr = arr[..., None]
+    if layout == "NCHW":
+        arr = np.transpose(arr, (2, 0, 1))
+    tensor = np.expand_dims(arr, axis=0).astype(np.float32)
+
+    out_names = [o.name for o in sess.get_outputs()]
+    raw_outputs = sess.run(out_names, {inp.name: tensor})
+
+    summaries = []
+    for name, out_arr in zip(out_names, raw_outputs):
+        a = np.asarray(out_arr, dtype=np.float64)
+        summaries.append({
+            "name": name,
+            "shape": list(out_arr.shape),
+            "min": round(float(np.min(a)), 5) if a.size else None,
+            "max": round(float(np.max(a)), 5) if a.size else None,
+            "mean": round(float(np.mean(a)), 5) if a.size else None,
+            "positive_fraction": round(float(np.mean(a > 0.5)), 4) if a.size else None,
+        })
+
+    return {
+        "model_name": model_path.name,
+        "image_name": image_path.name,
+        "input_layout": layout,
+        "input_size": [w_exp, h_exp],
+        "providers": sess.get_providers(),
+        "outputs": summaries,
+        "limitations": (
+            "Raw ONNX tensor inference executed cleanly on CPU. Task-specific post-processing "
+            "(class labels / polygonization) depends on the uploaded model architecture."
+        ),
+    }
+
+
 def ai_capabilities() -> dict:
-    models_dir = config.STORAGE_ROOT / "models"
-    weights = []
-    if models_dir.is_dir():
-        weights = sorted(f.name for f in models_dir.iterdir() if f.is_file() and f.suffix.lower() in (".onnx", ".pt", ".pth"))
+    models_dir = _models_dir()
+    weights = [m["name"] for m in list_installed_models()]
     return {
         "numpy": _has("numpy"),
         "scipy": _has("scipy"),
@@ -48,6 +164,7 @@ def ai_capabilities() -> dict:
             "dem_change_clusters": _has("scipy") and _has("numpy"),
             "grounded_survey_assistant": True,
             "ml_object_detection": bool((_has("onnxruntime") or _has("torch")) and weights),
+            "ml_runtime_ready": bool(_has("onnxruntime") or _has("torch")),
         },
     }
 

@@ -1,18 +1,25 @@
 """Phase 6 Blueprint: AI Intelligence (Quality/Coverage Audit, Stockpile & Change Detectors, Grounded Assistant)."""
 import json
+import uuid
 from pathlib import Path
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.utils import secure_filename
 
+import config
 from ai_intelligence import (
+    _models_dir,
     ai_capabilities,
     analyze_project_images_and_coverage,
     answer_project_question,
     detect_dem_change_clusters,
     detect_stockpiles_from_dem,
+    inspect_onnx_model,
+    list_installed_models,
+    run_onnx_inference,
 )
 from db import db
-from security import client_ip, log_audit
+from security import client_ip, log_audit, safe_child_path
 
 ai_bp = Blueprint("ai_bp", __name__)
 
@@ -58,6 +65,10 @@ def ai_page(project_id=None):
                 "SELECT id, asset_type, name FROM project_assets WHERE project_id=? AND asset_type IN ('dsm','dtm') ORDER BY id DESC",
                 (project_id,),
             ).fetchall()]
+            images = [dict(r) for r in conn.execute(
+                "SELECT id, image_name, original_name, storage_backend FROM project_images WHERE project_id=? ORDER BY id DESC LIMIT 50",
+                (project_id,),
+            ).fetchall()]
     return render_template(
         "ai.html",
         projects=projects,
@@ -65,6 +76,8 @@ def ai_page(project_id=None):
         analyses=analyses,
         messages=messages,
         dems=dems,
+        images=images if selected else [],
+        models=list_installed_models(),
         ai_caps=ai_capabilities(),
     )
 
@@ -220,9 +233,52 @@ def api_ai_detect_changes(project_id):
     return jsonify({"ok": True, "analysis_id": aid, "results": summary, "geojson": fc}), 201
 
 
+@ai_bp.route("/api/ai/models", methods=["GET"])
+def api_ai_models():
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    return jsonify({"ok": True, "models": list_installed_models(), "models_dir": str(_models_dir())})
+
+
+@ai_bp.route("/api/ai/models/upload", methods=["POST"])
+def api_ai_model_upload():
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    f = request.files.get("model")
+    if not f or not f.filename:
+        return jsonify({"ok": False, "message": "Choose a trained .onnx model file."}), 400
+    clean = secure_filename(f.filename)
+    if not clean.lower().endswith(".onnx"):
+        return jsonify({"ok": False, "message": "Only .onnx model files can be validated & uploaded here."}), 400
+    models_dir = _models_dir()
+    tmp_path = models_dir / f".upload_{uuid.uuid4().hex}.onnx"
+    f.save(tmp_path)
+    try:
+        info = inspect_onnx_model(tmp_path)
+    except Exception as exc:
+        tmp_path.unlink(missing_ok=True)
+        return jsonify({"ok": False, "message": f"Invalid ONNX model: {exc}"}), 400
+    dest = models_dir / clean
+    tmp_path.replace(dest)
+    log_audit(_uid(), "ai.model_upload", "model", clean, {"inputs": info["inputs"]}, client_ip())
+    return jsonify({"ok": True, "name": clean, "info": info}), 201
+
+
+@ai_bp.route("/api/ai/models/<filename>", methods=["DELETE"])
+def api_ai_model_delete(filename):
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    clean = secure_filename(filename)
+    target = safe_child_path(_models_dir(), clean)
+    if not target or not target.is_file():
+        return jsonify({"ok": False, "message": "Model not found."}), 404
+    target.unlink()
+    return jsonify({"ok": True})
+
+
 @ai_bp.route("/api/projects/<int:project_id>/ai/detect-ml", methods=["POST"])
 def api_ai_detect_ml(project_id):
-    """Honest ML object-detection endpoint (buildings/roads) — requires local ONNX/PyTorch weights."""
+    """Run real local ONNX Runtime inference on an uploaded project image."""
     if _uid() is None:
         return jsonify({"ok": False, "error": "Authentication required."}), 401
     with db() as conn:
@@ -234,13 +290,60 @@ def api_ai_detect_ml(project_id):
             "ok": False,
             "status": "model_unavailable",
             "message": (
-                "No local ONNX/PyTorch object-detection weights or runtime found. "
-                "Install `onnxruntime` (or `torch`) and place trained `.onnx`/`.pt` weights in "
-                f"'{caps['models_dir']}' to run building footprint or road extraction."
+                "No trained ONNX/PyTorch model weights installed yet. "
+                f"Upload a `.onnx` model via the Model Registry (stored in '{caps['models_dir']}') to run real inference."
             ),
             "capabilities": caps,
         }), 503
-    return jsonify({"ok": False, "status": "not_configured", "message": "Select a specific trained model weight to invoke."}), 400
+
+    data = request.get_json(silent=True) or {}
+    model_name = secure_filename(str(data.get("model_name") or ""))
+    image_id = data.get("image_id")
+    if not model_name:
+        onnx_models = [m["name"] for m in list_installed_models() if m["format"] == "onnx" and m["loadable"]]
+        if not onnx_models:
+            return jsonify({"ok": False, "status": "model_unavailable", "message": "No loadable .onnx model found."}), 503
+        model_name = onnx_models[0]
+
+    model_path = safe_child_path(_models_dir(), model_name)
+    if not model_path or not model_path.is_file():
+        return jsonify({"ok": False, "message": f"Model '{model_name}' not found."}), 404
+
+    with db() as conn:
+        if image_id:
+            img_row = conn.execute(
+                "SELECT * FROM project_images WHERE id=? AND project_id=?", (image_id, project_id)
+            ).fetchone()
+        else:
+            img_row = conn.execute(
+                "SELECT * FROM project_images WHERE project_id=? ORDER BY id DESC LIMIT 1", (project_id,)
+            ).fetchone()
+    if img_row is None:
+        return jsonify({"ok": False, "message": "Upload at least one image before running ML inference."}), 400
+    img_base = (
+        config.PRIVATE_UPLOAD_ROOT / f"project_{project_id}"
+        if img_row["storage_backend"] == "private"
+        else config.UPLOAD_FOLDER / f"project_{project_id}"
+    )
+    img_path = img_base / img_row["image_name"]
+    try:
+        res = run_onnx_inference(model_path, img_path)
+    except Exception as exc:
+        return jsonify({"ok": False, "message": f"ONNX inference failed: {exc}"}), 400
+
+    with db() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO ai_analyses (
+                project_id, analysis_type, status, model_name, confidence_note,
+                limitations, results_json, created_by
+            )
+            VALUES (?, 'ml_inference', 'completed', ?, 'Real ONNX Runtime CPU inference output', ?, ?, ?)
+            """,
+            (project_id, model_name, res["limitations"], json.dumps(res), _uid()),
+        )
+        aid = int(cur.lastrowid)
+    return jsonify({"ok": True, "analysis_id": aid, "results": res}), 201
 
 
 @ai_bp.route("/api/projects/<int:project_id>/ai/assistant", methods=["GET", "POST"])

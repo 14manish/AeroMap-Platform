@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Environment & ML Pipeline Fixes
+- **Packages Installed & Verified:** Installed `rasterio 1.5.2`, `mercantile 1.2.1`, `reportlab 5.2.0`, `openpyxl 3.1.5`, `pymavlink 2.4.50`, `laspy[lazrs] 2.7.0`, `scikit-learn 1.10.0`, and `onnxruntime 1.32.0` on Python 3.14.6; updated `requirements.txt` (`Pillow>=10.0` for `reportlab 5.2.0`).
+- **Bug Fix (`app.py`):** Fixed `sqlite3.IntegrityError: FOREIGN KEY constraint failed` in `/api/projects/<pid>/import-dem` when `rasterio` + `mercantile` were active (`task_id=None` instead of `0`).
+- **ONNX Model Registry & Real Inference (`config.py`, `ai_intelligence.py`, `ai_routes.py`, `templates/ai.html`):** Added `MODELS_ROOT` (`storage/models/`), `GET /api/ai/models`, `POST /api/ai/models/upload` (validates with `onnxruntime.InferenceSession`), `DELETE /api/ai/models/<name>`, real CPU `run_onnx_inference()`, and UI upload/run controls.
+- **Tests:** Added `tests/test_env_unlocked.py` verifying XYZ tiles, DEM/hillshade tiles, COG export, compressed `.laz` roundtrip, PDF/XLSX exports, `pymavlink`, and `onnxruntime`.
+
 ### Phase 6 — AI-Powered Mapping Intelligence
 - **Database (`db.py`):** Safe additive SQLite schema v6 migration adding `ai_analyses` (with human review status) and `ai_assistant_messages`.
 - **AI Engine (`ai_intelligence.py`):** Added honest `ai_capabilities()` runtime/weights check, image quality & UTM EXIF spatial coverage/spacing gap auditor, DEM local-percentile morphological stockpile detector (GeoJSON polygons + volume estimate), aligned DEM change-cluster extractor (`fill_raised` / `cut_lowered`), and strictly database-grounded AI Survey Assistant with cited sources (never invents survey values).

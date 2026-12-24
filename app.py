@@ -1523,14 +1523,14 @@ def api_import_dem(project_id):
     hs_dir = config.TILES_ROOT / f"project_{project_id}" / "task_0" / f"{dem_kind}_hillshade"
     meta = generate_dem_tiles(dest, tile_dir, hillshade_dir=hs_dir, min_zoom=config.MIN_ZOOM, max_zoom=config.DEM_MAX_ZOOM)
     aid = register_raster_asset(
-        project_id, 0, dem_kind, f"Imported {dem_kind.upper()}", dest,
+        project_id, None, dem_kind, f"Imported {dem_kind.upper()}", dest,
         tiles_dir=tile_dir,
         tiles_url=f"/media/tiles/{project_id}/0/{dem_kind}/{{z}}/{{x}}/{{y}}.png",
         min_zoom=config.MIN_ZOOM, max_zoom=config.DEM_MAX_ZOOM,
         stats=meta.get("stats"),
     )
     register_raster_asset(
-        project_id, 0, f"hillshade_{dem_kind}", f"{dem_kind.upper()} Hillshade", dest,
+        project_id, None, f"hillshade_{dem_kind}", f"{dem_kind.upper()} Hillshade", dest,
         tiles_dir=hs_dir,
         tiles_url=f"/media/tiles/{project_id}/0/{dem_kind}_hillshade/{{z}}/{{x}}/{{y}}.png",
         min_zoom=config.MIN_ZOOM, max_zoom=config.DEM_MAX_ZOOM,

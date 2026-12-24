@@ -2,6 +2,11 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 8 — Final Validation & Commercial Readiness
+- **Full Regression Sweep:** Executed `python -m pytest -v tests/` → **32 passed, 0 failed** (272.40s) across Phases 1–7 and unlocked environment tests.
+- **Performance Benchmarks:** Measured real wall-clock timings on 16-CPU host (50-image EXIF/quality audit: `0.189s`; `512×512` terrain derivatives: `0.045s`; `256×256` contours: `0.034s`; 100k-point `AMPC` stream pack: `0.003s`). Verified **153 total Flask routes**.
+- **Complete Documentation Suite:** Refreshed `README.md`, `TASK_TRACKER.md`, `TEST_REPORT.md`, and `THIRD_PARTY_LICENSES.md` (SBOM inventory); added `API_DOCUMENTATION.md` and `USER_GUIDE.md`.
+
 ### Phase 7 — Multispectral, Thermal & Enhanced Live Drone / GCS
 - **Database (`db.py`):** Safe additive SQLite schema v7 migration adding `spectral_analyses`, `flight_logs`, and `drone_api_tokens`.
 - **Multispectral & Thermal Engine (`spectral_thermal.py`):** Implemented exact `NDVI`, `NDRE`, `GNDVI`, `SAVI`, `VARI` GeoTIFF/PNG generation with vegetation health zones and strict NIR/RedEdge band guards (refuses true NDVI from RGB-only data), plus thermal GeoTIFF analyzer strictly guarding quantitative `°C` values behind explicit radiometric calibration & hotspot detection.

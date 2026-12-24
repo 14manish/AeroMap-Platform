@@ -10,21 +10,33 @@
 - **LICENSE file in checkout:** **NONE FOUND**
 - **Action Required:** Obtain explicit written license/permission from the original author before commercial modification, redistribution, or proprietary relicensing.
 
-## 2. Existing Python Dependencies (`requirements.txt`)
+## 2. Installed Python Dependencies (SBOM Inventory)
 
 | Package | License | Commercial Use Notes |
 |---|---|---|
 | Flask | BSD-3-Clause | Permissive; keep copyright notice |
 | Werkzeug | BSD-3-Clause | Permissive |
 | Jinja2 | BSD-3-Clause | Permissive |
-| rasterio | BSD-3-Clause | Permissive (note: bundles GDAL C libs, mostly MIT/X) |
+| httpx | BSD-3-Clause | Permissive |
+| rasterio | BSD-3-Clause | Permissive (bundles GDAL C libs, mostly MIT/X) |
 | mercantile | BSD-3-Clause | Permissive |
 | numpy | BSD-3-Clause | Permissive |
+| scipy | BSD-3-Clause | Permissive |
 | Pillow (PIL) | MIT-CMU | Permissive |
-| reportlab | BSD-3-Clause | Permissive (ReportLab open-source edition) |
+| opencv-python | Apache-2.0 | Permissive |
+| pyproj | MIT | Permissive |
+| shapely | BSD-3-Clause | Permissive |
+| laspy / lazrs | BSD-3-Clause / MIT | Permissive (compressed `.laz` support) |
+| reportlab | BSD-3-Clause | Permissive (open-source ReportLab edition) |
 | openpyxl | MIT | Permissive |
-| pymavlink | LGPL-3.0 | Dynamic linking/import allowed; distribute modified pymavlink source if changed |
+| pymavlink | LGPL-3.0 | Dynamic import allowed; distribute modified pymavlink source if changed |
 | pyserial | BSD-3-Clause | Permissive |
+| scikit-learn | BSD-3-Clause | Permissive |
+| onnxruntime | MIT | Permissive (local CPU ONNX inference) |
+| SQLAlchemy / Alembic / GeoAlchemy2 | MIT | Permissive (PostgreSQL/PostGIS ORM) |
+| Celery | BSD-3-Clause | Permissive |
+| boto3 | Apache-2.0 | Permissive (S3/MinIO client) |
+| pytest | MIT | Dev/test only |
 
 ## 3. Additional Core / Recommended Dependencies
 

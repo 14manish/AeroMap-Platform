@@ -1,50 +1,37 @@
-# AeroMap AI
+# AeroMap AI — Enterprise Drone Mapping, Photogrammetry & GIS Platform
 
-Flask app: drone images -> orthomosaic -> map tiles -> Leaflet map -> area measurement -> PDF/Excel reports,
-plus a **live drone view** that shows your drone moving on the map in real time.
+AeroMap AI is a full-stack drone mapping, photogrammetry, surveying, 3D reconstruction, AI intelligence, multispectral/thermal analysis, and live drone monitoring platform built incrementally on Python/Flask with Docker Compose deployment support for PostgreSQL/PostGIS, MinIO, Valkey/Redis, Celery, NodeODM, and Nginx.
 
-## Run (Windows)
-1. Run `setup.bat` once. It creates a virtual environment and installs the packages.
-2. Run `run.bat` to start the server.
-3. Open http://127.0.0.1:5000/signup in your browser.
+## Key Capabilities (Phases 0–8 Complete)
+- **Core Photogrammetry & Uploads:** Resumable 4 MB chunked drag-and-drop & folder uploader, SHA-256 deduplication, magic-byte validation, EXIF DMS→decimal WGS84 GPS & camera extraction, CV blur/exposure quality triage, 7 validated ODM/NodeODM presets (21/21 verified against live ODM 3.5.6 / NodeODM 2.2.4), isolated per-task runs, real stage/log streaming (zero fabricated percentages), cancel/retry, and node health management.
+- **2D GIS & Terrain Analysis:** 4-panel mapping workspace, WGS84 geodesic area/distance/perimeter (server-verified), height difference, metric UTM cut-and-fill volume, slope/aspect/hillshade/TRI roughness overlays, marching-squares contours, pure-SVG map-linked elevation profiles, annotations, and GeoJSON/KML/KMZ/DXF/ESRI Shapefile/CSV/XLSX/PDF exports.
+- **3D Models & Point Clouds:** Self-contained offline GPU WebGL viewers for photogrammetric meshes (OBJ/PLY/GLB/GLTF + conversions) and dense point clouds (LAS/LAZ via `laspy[lazrs]`, PLY, XYZ, `AMPC` binary streaming, Z clipping, RGB/Elevation/ASPRS class coloring, double-click 3D measurements) — kept clearly separated from the **Live Drone 3D Flight Path** viewer.
+- **Professional Surveying:** GCP & independent checkpoint management, ODM `gcp_list.txt` import/export, RMSE & ASPRS NSSDA 95% accuracy reporting, CRS-aligned multi-date survey comparison (swipe slider + volume/area diff), and branded HTML/PDF survey reports with logo & signature blocks.
+- **AI Mapping Intelligence:** Image quality & UTM GPS spacing/coverage audit, DEM morphological stockpile & change cluster detectors (with human Approve/Reject review), **ONNX Model Registry & CPU inference**, and a strictly database-grounded **AI Survey Assistant**.
+- **Multispectral & Thermal:** Calibrated `NDVI`, `NDRE`, `GNDVI`, `SAVI`, `VARI` GeoTIFFs & health zones (strictly refuses NIR indices from RGB-only data), plus thermal hotspot analysis (strictly guards °C behind radiometric calibration).
+- **Live Drone & GCS:** Preserved `DroneHub` (Simulator, MAVLink, HTTP push, Browser GPS) enhanced with connection-loss/low-battery alerts, coverage bounds, persistent DB flight logs, revocable `am_*` API tokens, and read-only `/api/gcs/v1/status`.
+- **Enterprise Infrastructure:** 7-role RBAC, organizations, audit logging, CSRF/headers/rate-limiting, private authenticated media serving, local + S3/MinIO storage adapter, PostgreSQL/PostGIS SQLAlchemy ORM + safe SQLite migration CLI, Celery/Redis config, and 7-service Docker Compose deployment.
 
-Manual way (VS Code terminal): `python -m venv venv`, `venv\Scripts\activate.bat`, `pip install -r requirements.txt`, `python app.py`
+## Quick Start
+```bash
+# Local development
+pip install -r requirements.txt
+python app.py
+# Open http://127.0.0.1:5000/signup (first account becomes super_admin)
 
-## Two ways to create an orthomosaic
-- **Docker + ODM:** project page -> "Generate with ODM". Docker Desktop must be running.
-- **Ready GeoTIFF (no Docker):** make a `.tif` with the WebODM Windows installer or Metashape, then use
-  "Upload orthomosaic (.tif)" on the project page.
+# Full Docker Compose stack
+cp .env.example .env
+docker compose up -d --build
+# Open http://localhost:8080  |  Health: http://localhost:8080/api/health
+```
 
-## Live drone view
-Open **Live drone** in the top menu. Choose a source and press **Connect**.
-
-| Source | Use it when | How |
-|---|---|---|
-| Demo simulator | You want to try the feature | Move the map where you want, press Connect. A virtual drone flies a survey pattern. |
-| MAVLink | ArduPilot / PX4 drone, SITL, or a ground station | Enter a connection string (below). |
-| This device's GPS | Quick test by walking or driving with a phone | Needs HTTPS or localhost for location access. |
-| External app (HTTP) | Any other drone, companion computer, or your own app | POST JSON to `/api/drone/push` with your token (shown on the Live page). |
-
-**MAVLink connection strings**
-- Mission Planner / QGroundControl MAVLink forwarding, or SITL: `udpin:0.0.0.0:14550`
-- TCP: `tcp:127.0.0.1:5760`
-- Telemetry radio or USB cable: `COM5,57600` (Linux: `/dev/ttyUSB0,57600`)
-
-The page shows position, height, speed, heading, battery, satellites and flight mode. The orange line is the flight
-path, which you can download as GeoJSON. Pick a project on the Live page to see the drone on top of your
-orthomosaic. The **3D flight view** page draws the same path in 3D.
-
-**Important notes**
-- DJI drones do not speak MAVLink. For DJI, use a Mobile SDK / companion app that sends the HTTP push, or the phone GPS source.
-- Telemetry stays in memory and is not saved to the database. Use "Download path" to keep a flight.
-- To open the app from another device on your network, set `HOST=0.0.0.0` before `python app.py`.
-  Browsers only allow GPS on HTTPS, so for phone GPS use an HTTPS tunnel (for example Cloudflare Tunnel or ngrok)
-  and set `COOKIE_SECURE=1`.
-- Set your own `SECRET_KEY` environment variable for production. If it is not set, a random key is created in `database/secret.key`.
-
-## Files
-- `app.py` routes, `db.py` SQLite, `pipeline.py` background jobs
-- `odm_processor.py` Docker ODM, `generate_tiles.py` XYZ tiles
-- `drone_live.py` live telemetry (simulator, MAVLink, HTTP push)
-- `config.py` paths, zoom range, ODM options (`ODM_EXTRA_ARGS`)
-- `templates/` pages, `static/js/live.js` live map, `static/js/view3d.js` 3D view
+## Documentation
+- [INSTALLATION.md](INSTALLATION.md) — Local, Docker Compose, SQLite→PostgreSQL migration & backup guides
+- [USER_GUIDE.md](USER_GUIDE.md) — End-to-end operator workflow
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md) — Complete REST API reference
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System design & target production topology
+- [FEATURES_AUDIT.md](FEATURES_AUDIT.md) — Phase 0 baseline audit vs WebODM
+- [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) — Phases 0–8 roadmap
+- [TEST_REPORT.md](TEST_REPORT.md) — Test matrix & measured benchmarks
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — License inventory & SBOM
+- [TASK_TRACKER.md](TASK_TRACKER.md) & [CHANGELOG.md](CHANGELOG.md)

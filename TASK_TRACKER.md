@@ -1,20 +1,17 @@
-# AeroMap AI — Task Tracker
+# AeroMap AI — Task Tracker (All Phases Complete)
 
 **Last Updated:** 2026-12-24  
 **Current Branch:** `dev/platform-upgrade` (synced with `origin`: `https://github.com/14manish/AeroMap-Platform.git`)
 
-| Phase | Module / Task | Status | Notes |
+| Phase | Module / Task | Status | Commit / Evidence |
 |---|---|---|---|
-| Phase 0 | Full repository & environment audit | Done | Committed (`f770aba`) |
-| Phase 1 | Security, DB v2→v7, resumable uploads, EXIF/quality, ODM/NodeODM queue, raster/geo utils, UI | Done | Committed (`7291aac`), 9/9 passing |
-| Phase 2 | 4-panel GIS workspace, terrain derivatives, volumes, contours, SVG profile, GIS I/O | Done | Committed (`20c02e1`), 5/5 passing |
-| Phase 3 | Offline WebGL 3D mesh (OBJ/PLY/GLB) & point cloud (LAS/LAZ/PLY/XYZ) viewers | Done | Committed (`aade10a`), 3/3 passing |
-| Phase 4 | GCP/RMSE accuracy, multi-date survey comparison, branded HTML/PDF reports | Done | Committed (`726c0b6`), 3/3 passing |
-| Phase 5 | RBAC (7 roles), orgs, admin/settings UI, PostGIS ORM, S3/MinIO, Celery, Docker Compose | Done | Committed (`e611aaf`), 3/3 passing |
-| Phase 6 | AI quality/coverage audit, DEM stockpile & change detectors, grounded survey assistant | Done | Committed (`c4ad69b`), 3/3 passing |
-| Env Fix | Unlocked `rasterio`, `mercantile`, `reportlab`, `openpyxl`, `pymavlink`, `laspy[lazrs]`, `scikit-learn`, `onnxruntime` + ONNX registry + live NodeODM 2.2.4 / ODM 3.5.6 check | Done | Committed (`734b36e`, `8da991f`) |
-| Phase 7 | Additive SQLite schema v7 (`spectral_analyses`, `flight_logs`, `drone_api_tokens`) | Done | Auto pre-v7 backup ready |
-| Phase 7 | Multispectral (`NDVI`, `NDRE`, `GNDVI`, `SAVI`, `VARI`) & Thermal radiometric engine (`spectral_thermal.py`) | Done | Strict NIR/RedEdge & radiometric °C guards tested |
-| Phase 7 | Live Drone alerts, coverage bounds, persistent flight logs, revocable tokens & read-only GCS API (`drone_live.py`, `phase7_routes.py`) | Done | Preserves all existing `/api/drone/*` routes |
-| Phase 7 | Multispectral & Thermal UIs (`multispectral.html`, `thermal.html`) + Live Save Flight button | Done | 3/3 Phase 7 tests passing, 0 warnings |
-| Phase 8 | Final QA, benchmarking, API/USER docs, SBOM & release validation | Next | Ready to begin |
+| Phase 0 | Full repository & environment audit, roadmap, architecture, license inventory | Done | `f770aba` |
+| Phase 1 | Security (CSRF/headers/auth media/audit), DB v2→v7, chunked uploads, EXIF/quality, ODM/NodeODM queue, raster/geo utils, UI | Done | `7291aac` (9/9) |
+| Phase 2 | 4-panel GIS workspace, terrain derivatives, volumes, contours, SVG profile, pure-Python GIS I/O | Done | `20c02e1` (5/5) |
+| Phase 3 | Offline GPU WebGL 3D mesh (OBJ/PLY/GLB) & point cloud (LAS/LAZ/PLY/XYZ) viewers | Done | `aade10a` (3/3) |
+| Phase 4 | GCP/RMSE/NSSDA accuracy, aligned multi-date survey comparison, branded HTML/PDF reports | Done | `726c0b6` (3/3) |
+| Phase 5 | 7-role RBAC, orgs, admin/settings UI, PostGIS ORM, S3/MinIO adapter, Celery, Docker Compose | Done | `e611aaf` (3/3) |
+| Phase 6 | AI quality/coverage audit, DEM stockpile & change clusters, grounded survey assistant | Done | `c4ad69b` (3/3) |
+| Env Fix | Installed `rasterio`, `mercantile`, `reportlab`, `openpyxl`, `pymavlink`, `laspy[lazrs]`, `scikit-learn`, `onnxruntime`, fixed DEM FK bug, ONNX registry, live NodeODM 2.2.4 / ODM 3.5.6 validation | Done | `734b36e`, `8da991f` (3/3) |
+| Phase 7 | Multispectral (`NDVI`/`NDRE`/`GNDVI`/`SAVI`/`VARI` guards), radiometric thermal, flight logs, revocable tokens, read-only GCS API | Done | `7b5f79a` (3/3) |
+| Phase 8 | Full 32-test regression sweep, real performance benchmarks, `README.md`, `API_DOCUMENTATION.md`, `USER_GUIDE.md`, SBOM (`THIRD_PARTY_LICENSES.md`), `TEST_REPORT.md`, `CHANGELOG.md` | Done | **32/32 passing** |

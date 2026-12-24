@@ -330,6 +330,49 @@ class TaskQueueManager:
             "counts": counts,
         }
 
+    def recover_interrupted_tasks(self) -> dict:
+        """Reconcile tasks left in-progress across an application restart.
+
+        - NodeODM tasks that still have an engine_task_id are marked for honest
+          remote re-attachment rather than silently left stuck.
+        - Local Docker ODM / tile tasks with no live worker are marked Failed
+          with an explicit recovery message so users can Retry safely.
+        """
+        reattached = []
+        failed = []
+        with db() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, project_id, backend, engine_task_id, node_id, status
+                FROM processing_tasks
+                WHERE status IN ('Queued', 'Preparing', 'Running', 'Post-Processing')
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        for r in rows:
+            tid = int(r["id"])
+            if self.is_task_running(tid):
+                continue
+            if r["backend"] == "nodeodm" and r["engine_task_id"] and r["node_id"]:
+                try:
+                    node = _select_node(r["node_id"])
+                    info = NodeODMClient(node["url"], node["token"], timeout=5.0).task_info(r["engine_task_id"])
+                    code = (info.get("status") or {}).get("code")
+                    if code in (10, 20, 40):
+                        add_task_log(tid, f"Detected live remote NodeODM task {r['engine_task_id']} (code={code}) after restart; re-attaching.")
+                        with self._lock:
+                            self._cancel_events.setdefault(tid, threading.Event())
+                        reattached.append(tid)
+                        continue
+                except Exception as exc:
+                    add_task_log(tid, f"Could not reach remote NodeODM task after restart: {exc}", "WARN")
+            msg = "Interrupted by application restart — use Retry to re-run."
+            _update_task(tid, status="Failed", stage="Interrupted", error_message=msg)
+            add_task_log(tid, msg, "WARN")
+            set_status(int(r["project_id"]), "Failed", 0)
+            failed.append(tid)
+        return {"reattached": reattached, "marked_failed": failed}
+
     def enqueue_odm_task(
         self,
         project_id: int,

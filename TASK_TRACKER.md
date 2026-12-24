@@ -1,4 +1,4 @@
-# AeroMap AI — Task Tracker (All Phases Complete)
+# AeroMap AI — Task Tracker (Phase 9 Audit In Progress)
 
 **Last Updated:** 2026-12-24  
 **Current Branch:** `dev/platform-upgrade` (synced with `origin`: `https://github.com/14manish/AeroMap-Platform.git`)
@@ -14,4 +14,5 @@
 | Phase 6 | AI quality/coverage audit, DEM stockpile & change clusters, grounded survey assistant | Done | `c4ad69b` (3/3) |
 | Env Fix | Installed `rasterio`, `mercantile`, `reportlab`, `openpyxl`, `pymavlink`, `laspy[lazrs]`, `scikit-learn`, `onnxruntime`, fixed DEM FK bug, ONNX registry, live NodeODM 2.2.4 / ODM 3.5.6 validation | Done | `734b36e`, `8da991f` (3/3) |
 | Phase 7 | Multispectral (`NDVI`/`NDRE`/`GNDVI`/`SAVI`/`VARI` guards), radiometric thermal, flight logs, revocable tokens, read-only GCS API | Done | `7b5f79a` (3/3) |
-| Phase 8 | Full 32-test regression sweep, real performance benchmarks, `README.md`, `API_DOCUMENTATION.md`, `USER_GUIDE.md`, SBOM (`THIRD_PARTY_LICENSES.md`), `TEST_REPORT.md`, `CHANGELOG.md` | Done | **32/32 passing** |
+| Phase 8 | Full 32-test regression sweep, real performance benchmarks, `README.md`, `API_DOCUMENTATION.md`, `USER_GUIDE.md`, SBOM (`THIRD_PARTY_LICENSES.md`), `TEST_REPORT.md`, `CHANGELOG.md` | Done | `a8ebf96` (32/32 passing) |
+| Phase 9 | Production readiness audit, live Compose inspection, XSS/RBAC/SSRF/Nginx/worker fixes, `recover_interrupted_tasks()`, GIS math accuracy tests (`test_phase9.py`), 7 Phase 9 deliverables | **In Progress (Honest Open Blockers)** | See `PRODUCTION_READINESS.md` & `RELEASE_CHECKLIST.md` |

@@ -82,9 +82,17 @@
       setStatus(snap.status, snap.message);
       const alertBox = $('drone-alerts');
       if (alertBox) {
-        alertBox.innerHTML = (snap.alerts || []).map(a =>
-          `<div class="error" style="padding:.35rem .6rem;margin:.25rem 0;font-size:.78rem"><strong>${a.code}:</strong> ${a.message}</div>`
-        ).join('');
+        alertBox.textContent = '';
+        (snap.alerts || []).forEach(a => {
+          const div = document.createElement('div');
+          div.className = 'error';
+          div.style.cssText = 'padding:.35rem .6rem;margin:.25rem 0;font-size:.78rem';
+          const strong = document.createElement('strong');
+          strong.textContent = String(a.code || 'ALERT') + ': ';
+          div.appendChild(strong);
+          div.appendChild(document.createTextNode(String(a.message || '')));
+          alertBox.appendChild(div);
+        });
       }
 
       snap.points.forEach(p => trail.addLatLng([p[1], p[2]]));

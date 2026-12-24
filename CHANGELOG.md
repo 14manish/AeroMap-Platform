@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 9 — Production Readiness Audit & Hardening (In Progress — 2026-12-24)
+- **Independent Live-Stack Audit:** Confirmed `32/32` HTML pages return HTTP `200`, `154` routes, live NodeODM `2.2.4` / ODM `3.5.6`, PostGIS `3.4.3`, and Valkey `PONG`. Flagged critical production gaps honestly: `aeromap-web` still runs SQLite v6 + local storage (`aeromap-postgis` has 0 app tables), `celery_app.py` is not dispatched by `task_queue.py`, `aeromap-worker` lacked a Celery healthcheck, `storage/models/` is empty, and `0` real drone datasets are present.
+- **Security Fixes:** Removed unescaped `innerHTML` XSS sinks in `static/js/live.js` and `static/js/map_workspace.js`; enforced `nodes.manage` RBAC on `POST /api/nodes` & `DELETE /api/nodes/<id>` and `tasks.manage` on `POST /api/tasks/recover`; added SSRF guard (link-local/metadata/credentials) in `nodeodm_client.py`; removed duplicate security headers in `nginx/nginx.conf`.
+- **Reliability & Compose Fixes:** Added `TaskQueueManager.recover_interrupted_tasks()` + `POST /api/tasks/recover`; added Celery worker healthcheck, shared DB/S3 env vars, and MinIO healthcheck in `docker-compose.yml`.
+- **Validation & Deliverables:** Validated WGS84 geodesic (`0.000000%`), UTM round-trip (`<= 2 nm`), and exact prism/pit volumes (`0.00%`); added `tests/test_phase9.py` (4 tests) plus `PRODUCTION_READINESS.md`, `REAL_DATA_TEST_REPORT.md`, `PERFORMANCE_BENCHMARKS.md`, `SECURITY_AUDIT.md`, `WEBODM_FEATURE_COMPARISON.md`, `KNOWN_LIMITATIONS.md`, and `RELEASE_CHECKLIST.md`.
+
 ### Phase 8 — Final Validation & Commercial Readiness
 - **Full Regression Sweep:** Executed `python -m pytest -v tests/` → **32 passed, 0 failed** (272.40s) across Phases 1–7 and unlocked environment tests.
 - **Performance Benchmarks:** Measured real wall-clock timings on 16-CPU host (50-image EXIF/quality audit: `0.189s`; `512×512` terrain derivatives: `0.045s`; `256×256` contours: `0.034s`; 100k-point `AMPC` stream pack: `0.003s`). Verified **153 total Flask routes**.

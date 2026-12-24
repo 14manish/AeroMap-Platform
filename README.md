@@ -34,4 +34,6 @@ docker compose up -d --build
 - [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) — Phases 0–8 roadmap
 - [TEST_REPORT.md](TEST_REPORT.md) — Test matrix & measured benchmarks
 - [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — License inventory & SBOM
+- [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md), [REAL_DATA_TEST_REPORT.md](REAL_DATA_TEST_REPORT.md), [PERFORMANCE_BENCHMARKS.md](PERFORMANCE_BENCHMARKS.md), [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [WEBODM_FEATURE_COMPARISON.md](WEBODM_FEATURE_COMPARISON.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) — Phase 9 independent audit deliverables
+- [AeroMap_AI_Complete_User_Manual.pdf](AeroMap_AI_Complete_User_Manual.pdf) — Beginner-friendly 13-page PDF manual
 - [TASK_TRACKER.md](TASK_TRACKER.md) & [CHANGELOG.md](CHANGELOG.md)

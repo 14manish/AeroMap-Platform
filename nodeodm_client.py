@@ -22,10 +22,26 @@ class NodeODMError(RuntimeError):
 
 
 def validate_nodeodm_url(url: str) -> str:
+    import ipaddress
+
     clean = (url or "").strip().rstrip("/")
     parsed = urlparse(clean)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("NodeODM URL must start with http:// or https:// and include a host.")
+    if parsed.username or parsed.password:
+        raise ValueError("NodeODM URL must not embed credentials; use the token field instead.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("NodeODM URL must include a valid hostname.")
+    if host in ("metadata.google.internal", "metadata", "169.254.169.254"):
+        raise ValueError("Cloud metadata / link-local hosts are not permitted for processing nodes.")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+            raise ValueError("Link-local, multicast, or unspecified IP addresses are not permitted.")
+    except ValueError as exc:
+        if "not permitted" in str(exc):
+            raise
     return clean
 
 

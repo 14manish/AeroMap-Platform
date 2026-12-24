@@ -27,6 +27,7 @@ from nodeodm_client import NodeODMClient, NodeODMError, validate_nodeodm_url
 from odm_processor import check_docker_odm_status, dataset_dir
 from pipeline import is_running, start_processing, start_tiles_only
 from processing_config import PRESETS, public_catalog
+from rbac import has_permission
 from raster_processor import capabilities, generate_dem_tiles, inspect_geotiff
 from security import (
     apply_security_headers,
@@ -1309,6 +1310,8 @@ def api_nodes():
             ).fetchall()
             return jsonify({"ok": True, "nodes": [dict(r) for r in rows]})
 
+        if not has_permission(session.get("role"), "nodes.manage"):
+            return jsonify({"ok": False, "message": "Administrator privileges required to manage processing nodes."}), 403
         data = request.get_json(silent=True) or {}
         name = str(data.get("name", "")).strip()
         node_type = str(data.get("node_type", "nodeodm")).strip()
@@ -1367,6 +1370,8 @@ def api_node_check(node_id):
 @app.route("/api/nodes/<int:node_id>", methods=["DELETE"])
 @login_required
 def api_node_delete(node_id):
+    if not has_permission(session.get("role"), "nodes.manage"):
+        return jsonify({"ok": False, "message": "Administrator privileges required to delete processing nodes."}), 403
     with db() as conn:
         row = conn.execute("SELECT is_default, node_type FROM processing_nodes WHERE id=?", (node_id,)).fetchone()
         if row is None:
@@ -1375,6 +1380,16 @@ def api_node_delete(node_id):
             return jsonify({"ok": False, "message": "Cannot delete the default Local Docker ODM node."}), 400
         conn.execute("DELETE FROM processing_nodes WHERE id=?", (node_id,))
     return jsonify({"ok": True})
+
+
+@app.route("/api/tasks/recover", methods=["POST"])
+@login_required
+def api_tasks_recover():
+    if not has_permission(session.get("role"), "tasks.manage"):
+        return jsonify({"ok": False, "message": "Insufficient permissions."}), 403
+    summary = task_queue.recover_interrupted_tasks()
+    log_audit(session["user_id"], "tasks.recover", "processing_tasks", None, summary, client_ip())
+    return jsonify({"ok": True, **summary})
 
 
 @app.route("/api/projects/<int:project_id>/assets")

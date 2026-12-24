@@ -214,15 +214,21 @@
       const gl = L.geoJSON(lyr.geojson, { style: { color: '#0284c7', weight: 2, fillOpacity: .15 } }).addTo(gisGroup);
       const item = document.createElement('div');
       item.className = 'list-item row between';
-      item.innerHTML = `<span class="title-link">${lyr.name}</span><span class="row" style="gap:4px"></span>`;
-      item.querySelector('.title-link').onclick = () => { try { map.fitBounds(gl.getBounds()); } catch (e) {} };
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'title-link';
+      titleSpan.textContent = String(lyr.name || 'Layer');
+      titleSpan.onclick = () => { try { map.fitBounds(gl.getBounds()); } catch (e) {} };
+      const actions = document.createElement('span');
+      actions.className = 'row';
+      actions.style.gap = '4px';
       const del = document.createElement('button');
       del.className = 'btn danger small'; del.textContent = '×';
       del.onclick = async () => {
         await window.apiFetch(`/api/projects/${PID}/gis-layers/${lyr.id}`, { method: 'DELETE' });
         loadGisLayers();
       };
-      item.querySelector('.row').appendChild(del);
+      actions.appendChild(del);
+      item.append(titleSpan, actions);
       el.appendChild(item);
     });
   }

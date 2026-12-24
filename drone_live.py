@@ -229,8 +229,18 @@ class DroneHub:
             now = time.time()
             age = (now - self.last_update) if self.last_update else None
             status = self.status
+            alerts = []
             if status == "live" and age is not None and age > DRONE_STALE_SECONDS:
                 status = "stale"
+                alerts.append({"level": "warning", "code": "connection_loss", "message": f"No telemetry received for {age:.1f} s."})
+            batt = self.telemetry.get("battery")
+            if batt is not None and batt < 20.0:
+                alerts.append({"level": "critical" if batt < 10.0 else "warning", "code": "low_battery", "message": f"Battery low ({batt:.0f}%)."})
+            coverage_bounds = None
+            if self.track:
+                lats = [p[1] for p in self.track]
+                lons = [p[2] for p in self.track]
+                coverage_bounds = [[min(lats), min(lons)], [max(lats), max(lons)]]
             points = [list(p) for p in self.track if p[0] > since] if since < self.seq else []
             return {
                 "run": self.run_id,
@@ -243,6 +253,21 @@ class DroneHub:
                 "points": points,
                 "distance": round(self.distance, 1),
                 "flight_time": int(now - self.started_at) if self.started_at else 0,
+                "alerts": alerts,
+                "coverage_bounds": coverage_bounds,
+            }
+
+    def track_summary(self) -> dict:
+        with self._lock:
+            heights = [p[3] for p in self.track]
+            return {
+                "source": self.source,
+                "point_count": len(self.track),
+                "distance_m": round(self.distance, 2),
+                "max_alt_m": round(max(heights), 2) if heights else None,
+                "min_battery_pct": self.telemetry.get("battery"),
+                "started_at": self.started_at,
+                "geojson": self.geojson(),
             }
 
     def geojson(self):

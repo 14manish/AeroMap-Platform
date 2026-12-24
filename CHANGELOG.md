@@ -2,6 +2,13 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 7 — Multispectral, Thermal & Enhanced Live Drone / GCS
+- **Database (`db.py`):** Safe additive SQLite schema v7 migration adding `spectral_analyses`, `flight_logs`, and `drone_api_tokens`.
+- **Multispectral & Thermal Engine (`spectral_thermal.py`):** Implemented exact `NDVI`, `NDRE`, `GNDVI`, `SAVI`, `VARI` GeoTIFF/PNG generation with vegetation health zones and strict NIR/RedEdge band guards (refuses true NDVI from RGB-only data), plus thermal GeoTIFF analyzer strictly guarding quantitative `°C` values behind explicit radiometric calibration & hotspot detection.
+- **Enhanced Live Drone & Read-Only GCS (`drone_live.py`, `phase7_routes.py`, `live.html`, `live.js`):** Added connection-loss & low-battery alerts, live coverage bounds, persistent flight logs (`/api/drone/flights/*`), revocable/rotatable API tokens (`/api/drone/tokens/*`), and read-only GCS API (`/api/gcs/v1/status`).
+- **UI (`multispectral.html`, `thermal.html`, `base.html`):** Added Multispectral & Thermal workspaces linked from the sidebar and "Save flight log" button on Live Drone.
+- **Tests:** Added `tests/test_phase7.py` (3/3 passed, 0 warnings) + live boot probe.
+
 ### Environment & ML Pipeline Fixes
 - **Packages Installed & Verified:** Installed `rasterio 1.5.2`, `mercantile 1.2.1`, `reportlab 5.2.0`, `openpyxl 3.1.5`, `pymavlink 2.4.50`, `laspy[lazrs] 2.7.0`, `scikit-learn 1.10.0`, and `onnxruntime 1.32.0` on Python 3.14.6; updated `requirements.txt` (`Pillow>=10.0` for `reportlab 5.2.0`).
 - **Bug Fix (`app.py`):** Fixed `sqlite3.IntegrityError: FOREIGN KEY constraint failed` in `/api/projects/<pid>/import-dem` when `rasterio` + `mercantile` were active (`task_id=None` instead of `0`).

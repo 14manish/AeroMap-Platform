@@ -6,23 +6,22 @@
 
 ---
 
-## Unlocked Runtime Verification Run (`tests/test_env_unlocked.py` + previously skipped/affected tests)
+## Phase 7 Verification Run (`tests/test_phase7.py`)
 
-All 8 previously missing packages are now **installed and verified live** on Python 3.14.6:
-- `rasterio 1.5.2`, `mercantile 1.2.1` (real RGB XYZ tiles, DEM colorized + hillshade tiles, COG conversion)
-- `reportlab 5.2.0` (real `%PDF-` measurement & Survey Report PDFs)
-- `openpyxl 3.1.5` (real `.xlsx` workbook exports)
-- `pymavlink 2.4.50` (`mavutil.mavlink_connection` verified)
-- `laspy 2.7.0` + `lazrs 0.8.2` (real compressed `.laz` write/read/stream roundtrip)
-- `scikit-learn 1.10.0` + `onnxruntime 1.32.0` (real ONNX Model Registry, validation & CPU inference pipeline)
+**Command:** `python -m pytest -v tests/test_phase7.py`  
+**Result:** **3 passed, 0 failed, 0 warnings** (34.65s)
 
-**Targeted Run:** `python -m pytest -v test_phase2::... test_phase4::... test_phase6::... tests/test_env_unlocked.py`  
-**Result:** **7 passed, 0 failed, 1 harmless `rasterio` warning** (on intentional no-CRS TIFF rejection test).
+| Test | What It Verified | Result |
+|---|---|---|
+| `test_multispectral_exact_math_and_rgb_guard` | Exact analytical values on 5-band GeoTIFF (`NDVI=0.75`, `NDRE=0.4`, `GNDVI=5/9`, `SAVI=0.6923`), vegetation health zones, strict refusal of `NDVI`/`NDRE`/`GNDVI`/`SAVI` on RGB-only 3-band GeoTIFF, `VARI` allowed with explicit non-NIR notice | PASSED |
+| `test_thermal_radiometric_guard_and_hotspot` | Non-radiometric thermal outputs `relative (0–1)` with no fake `°C`; radiometric Kelvin→Celsius conversion (`25°C` base, `55°C` hotspot detected) | PASSED |
+| `test_phase7_http_spectral_thermal_tokens_flights_gcs` | `/multispectral/<pid>`, `/thermal/<pid>`, overlay/GeoTIFF download, RGB NDVI HTTP 400 guard, revocable `am_*` drone API token create→push→revoke(`401`), low-battery alert, read-only `/api/gcs/v1/status`, persistent flight log save/list/GeoJSON | PASSED |
 
-**Bug Fixed During Verification:**
-- `app.py` `/api/projects/<pid>/import-dem` passed `task_id=0` to `register_raster_asset(...)` when `rasterio` + `mercantile` were installed, triggering `sqlite3.IntegrityError: FOREIGN KEY constraint failed`. Fixed to pass `task_id=None`.
-- `tests/test_phase2.py` updated no-CRS regex to accept both `rasterio` (`no coordinate reference system`) and Pillow fallback (`missing georeferencing`).
+### Live Flask Boot Probe (`http://127.0.0.1:5069`)
+- `GET /multispectral` (unauth) → `302`
+- `GET /thermal` (unauth) → `302`
+- `GET /api/gcs/v1/status` (unauth) → `401`
+- `GET /api/health` → `200` (`{'ok': True, 'schema_version': 7}`)
 
-## Remaining External Prerequisites
-- **Docker Desktop daemon** — Installed CLI (`29.5.3`), but Docker Desktop engine is currently stopped (`//./pipe/dockerDesktopLinuxEngine` not running). Start Docker Desktop to run `docker compose up -d --build` (PostGIS, Valkey/Redis, MinIO, NodeODM, Nginx).
-- **Trained `.onnx` building/road model weights** — `onnxruntime` is installed and the upload/validation/inference pipeline is live; upload your trained `.onnx` file via `/ai` → ONNX Model Registry (stored in `storage/models/`).
+### Prior Verified Suites
+- Phases 1–6 + `tests/test_env_unlocked.py` verified passing across commits `7291aac`–`8da991f` (live NodeODM 2.2.4 / ODM 3.5.6 `/info` & `/options` verified).

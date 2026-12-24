@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Thermal Mapping - AeroMap AI{% endblock %}
+{% block topbar_title %}Thermal Imagery &amp; Hotspot Analysis{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:.9rem">
+  <h1>Thermal Mapping</h1>
+  <select id="proj-select" style="width:240px">
+    <option value="">Choose a project...</option>
+    {% for p in projects %}
+    <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+<div class="notice small">
+  <strong>Radiometric Guard:</strong> Quantitative temperatures (°C) are displayed <em>only</em> when radiometric calibration is confirmed and valid scale/offset parameters are supplied. Uncalibrated rasters output normalized relative intensity (0–1) only.
+</div>
+
+{% if not selected_project %}
+  <div class="card"><p class="muted" style="margin:0">Select a project above to analyze thermal orthomosaics and hotspots.</p></div>
+{% else %}
+  <div class="card">
+    <h2>Analyze Thermal GeoTIFF</h2>
+    <form id="th-form">
+      <div class="grid cols-4">
+        <div><label>Thermal GeoTIFF</label><input type="file" name="raster" accept=".tif,.tiff" required></div>
+        <div><label>Radiometric?</label><select name="is_radiometric"><option value="false">No (Relative 0–1 only)</option><option value="true">Yes (Calibrated °C / K)</option></select></div>
+        <div><label>Input Unit</label><select name="input_unit"><option value="celsius">Celsius</option><option value="kelvin">Kelvin</option></select></div>
+        <div><label>Scale / Offset</label><div class="row"><input type="number" step="any" name="scale" value="1.0" style="width:75px"><input type="number" step="any" name="offset" value="0.0" style="width:75px"></div></div>
+      </div>
+      <div class="row" style="margin-top:.75rem">
+        <button class="btn small" type="submit">Analyze Thermal</button>
+        <span class="small muted" id="th-msg"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Thermal Analyses ({{ analyses|length }})</h2>
+    {% if analyses %}
+    <div class="table-wrap"><table>
+      <tr><th>Mode</th><th>Unit</th><th>Min / Mean / Max</th><th>Hotspots (&gt; μ+2σ)</th><th>Preview</th><th></th></tr>
+      {% for a in analyses %}
+      <tr>
+        <td><span class="badge {{ 'ok' if a.is_calibrated else 'stale' }}">{{ 'Radiometric' if a.is_calibrated else 'Relative Only' }}</span></td>
+        <td class="mono small">{{ a.stats.unit }}</td>
+        <td class="mono small">{{ a.stats.min }} / {{ a.stats.mean }} / {{ a.stats.max }}</td>
+        <td class="small">{{ a.stats.hotspot_pct }}% (&gt; {{ a.stats.hotspot_threshold }})</td>
+        <td><a target="_blank" href="{{ url_for('phase7_bp.api_thermal_overlay', project_id=selected_project.id, tid=a.id) }}"><img src="{{ url_for('phase7_bp.api_thermal_overlay', project_id=selected_project.id, tid=a.id) }}" alt="" style="height:44px;border-radius:4px"></a></td>
+        <td><a class="btn secondary small" href="{{ url_for('phase7_bp.api_thermal_geotiff', project_id=selected_project.id, tid=a.id) }}">GeoTIFF</a></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted small" style="margin:0">No thermal analyses yet.</p>{% endif %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('proj-select').addEventListener('change', e => {
+  location.href = e.target.value ? '/thermal/' + e.target.value : '/thermal';
+});
+{% if selected_project %}
+document.getElementById('th-form')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('th-msg');
+  msg.textContent = 'Analyzing...';
+  const r = await window.apiFetch('/api/projects/{{ selected_project.id }}/thermal', {method: 'POST', body: new FormData(e.target)});
+  const d = await r.json();
+  if (d.ok) { msg.textContent = 'Done!'; setTimeout(() => location.reload(), 500); }
+  else msg.textContent = 'Error: ' + (d.message || 'Failed');
+});
+{% endif %}
+</script>
+{% endblock %}

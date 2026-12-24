@@ -80,6 +80,12 @@
       }
 
       setStatus(snap.status, snap.message);
+      const alertBox = $('drone-alerts');
+      if (alertBox) {
+        alertBox.innerHTML = (snap.alerts || []).map(a =>
+          `<div class="error" style="padding:.35rem .6rem;margin:.25rem 0;font-size:.78rem"><strong>${a.code}:</strong> ${a.message}</div>`
+        ).join('');
+      }
 
       snap.points.forEach(p => trail.addLatLng([p[1], p[2]]));
       if (snap.points.length) since = snap.points[snap.points.length - 1][0];
@@ -156,6 +162,12 @@
   });
 
   $('btn-clear').addEventListener('click', () => trail.setLatLngs([]));
+  $('btn-save-flight')?.addEventListener('click', async () => {
+    const pid = $('project-select').value ? parseInt($('project-select').value, 10) : null;
+    const r = await csrfPost('/api/drone/flights/save', { project_id: pid });
+    const d = await r.json();
+    alert(d.ok ? `Saved flight log #${d.flight_id} (${d.point_count} points, ${d.distance_m} m)` : (d.message || 'Save failed'));
+  });
 
   poll();
   setInterval(poll, 1000);

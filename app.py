@@ -45,6 +45,7 @@ from viewer3d_routes import viewer3d_bp
 from survey_routes import survey_bp
 from admin_routes import admin_bp
 from ai_routes import ai_bp
+from phase7_routes import lookup_user_by_api_token, phase7_bp
 
 # ==========================================
 # FLASK CONFIGURATION
@@ -67,6 +68,7 @@ app.register_blueprint(viewer3d_bp)
 app.register_blueprint(survey_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(ai_bp)
+app.register_blueprint(phase7_bp)
 
 
 @app.before_request
@@ -1878,7 +1880,7 @@ def drone_push():
     if user_id is None:
         header = request.headers.get("Authorization", "")
         token = header[7:] if header.startswith("Bearer ") else request.headers.get("X-Drone-Token", "")
-        user_id = user_from_drone_token(token)
+        user_id = lookup_user_by_api_token(token) or user_from_drone_token(token)
     if user_id is None:
         return jsonify({"ok": False, "message": "Invalid or missing token."}), 401
     try:

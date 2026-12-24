@@ -70,10 +70,12 @@
 
     <div class="row" style="margin-top:1rem">
       <label style="margin:0;font-weight:400"><input type="checkbox" id="follow" checked> Follow drone</label>
+      <button class="btn secondary small" id="btn-save-flight" type="button">Save flight log</button>
       <button class="btn secondary small" id="btn-clear">Clear path</button>
       <a class="btn secondary small" href="{{ url_for('drone_track_geojson') }}">Download path</a>
       <a class="btn secondary small" href="{{ url_for('viewer_3d') }}">3D view</a>
     </div>
+    <div id="drone-alerts" style="margin-top:.6rem"></div>
   </aside>
   <div class="mapbox"><div id="map"></div></div>
 </div>

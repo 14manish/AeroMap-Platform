@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import config
 
-LATEST_SCHEMA_VERSION = 6
+LATEST_SCHEMA_VERSION = 7
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -313,6 +313,49 @@ CREATE TABLE IF NOT EXISTS ai_assistant_messages (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS spectral_analyses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_asset_id INTEGER REFERENCES project_assets(id) ON DELETE SET NULL,
+    analysis_kind TEXT NOT NULL CHECK(analysis_kind IN ('multispectral', 'thermal')),
+    index_name TEXT NOT NULL,
+    is_calibrated INTEGER DEFAULT 0,
+    stats_json TEXT DEFAULT '{}',
+    output_tif_path TEXT,
+    overlay_png_path TEXT,
+    bounds_json TEXT,
+    crs TEXT,
+    notes TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS flight_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT,
+    connection_info TEXT,
+    started_at TEXT,
+    ended_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    point_count INTEGER DEFAULT 0,
+    distance_m REAL DEFAULT 0,
+    max_alt_m REAL,
+    min_battery_pct REAL,
+    geojson_track TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS drone_api_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    revoked_at TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS survey_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -350,6 +393,8 @@ CREATE INDEX IF NOT EXISTS idx_reports_project ON survey_reports(project_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, id DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_analyses_project ON ai_analyses(project_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_messages_project ON ai_assistant_messages(project_id, id ASC);
+CREATE INDEX IF NOT EXISTS idx_spectral_project ON spectral_analyses(project_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_flight_logs_user ON flight_logs(user_id, id DESC);
 """
 
 # Additive columns for upgrading legacy databases safely

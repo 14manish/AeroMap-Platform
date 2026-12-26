@@ -11,6 +11,7 @@ import config
 from db import LATEST_SCHEMA_VERSION, db, db_backend
 from raster_processor import capabilities
 from rbac import ROLES, ROLE_LABELS, ROLE_PERMISSIONS, require_admin_role
+from resource_manager import analyze_project_dataset, estimate_workload, get_system_resources
 from security import client_ip, log_audit
 from storage_backend import get_storage_backend
 from task_queue import task_queue
@@ -62,7 +63,51 @@ def api_system_status():
         "libraries": capabilities(),
         "queue": task_queue.snapshot(),
         "roles": list(ROLES),
+        "resources": get_system_resources(),
     })
+
+
+@admin_bp.route("/api/system/resources")
+def api_system_resources():
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    return jsonify({"ok": True, "resources": get_system_resources()})
+
+
+@admin_bp.route("/api/projects/<int:project_id>/estimate-resources", methods=["GET", "POST"])
+def api_estimate_resources(project_id):
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    with db() as conn:
+        proj = conn.execute("SELECT id, owner_id, organization_id, shared_with_org FROM projects WHERE id=?", (project_id,)).fetchone()
+    if proj is None:
+        return jsonify({"ok": False, "message": "Project not found."}), 404
+    role = (session.get("role") or "").lower()
+    if role != "super_admin" and proj["owner_id"] != _uid():
+        if not (proj["shared_with_org"] and session.get("organization_id") is not None and proj["organization_id"] == session.get("organization_id")):
+            return jsonify({"ok": False, "message": "Project not found."}), 404
+
+    payload = request.get_json(silent=True) or {}
+    preset = str(payload.get("preset") or request.args.get("preset") or "standard")
+    dataset = analyze_project_dataset(project_id)
+    node_total = node_avail = node_cpus = None
+    node_id = payload.get("node_id") or request.args.get("node_id", type=int)
+    if node_id:
+        with db() as conn:
+            nr = conn.execute("SELECT last_info_json FROM processing_nodes WHERE id=?", (node_id,)).fetchone()
+        if nr and nr["last_info_json"]:
+            try:
+                ni = json.loads(nr["last_info_json"])
+                if ni.get("totalMemory"):
+                    node_total = float(ni["totalMemory"]) / (1024 ** 3)
+                if ni.get("availableMemory"):
+                    node_avail = float(ni["availableMemory"]) / (1024 ** 3)
+                if ni.get("cpuCores"):
+                    node_cpus = int(ni["cpuCores"])
+            except Exception:
+                pass
+    est = estimate_workload(dataset, node_total, node_avail, node_cpus, requested_preset=preset)
+    return jsonify({"ok": True, "dataset": dataset, "estimate": est, "resources": get_system_resources()})
 
 
 # ============================================================ HTML PAGES

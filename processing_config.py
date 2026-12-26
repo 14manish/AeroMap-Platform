@@ -244,6 +244,25 @@ OPTION_SPECS: dict[str, dict[str, Any]] = {
 }
 
 PRESETS: dict[str, dict[str, Any]] = {
+    "low_memory": {
+        "label": "Low Memory",
+        "description": "Hardware-aware preset for 8-16 GB RAM workstations. Preserves original uploaded images and keeps requested DSM/DTM outputs while lowering concurrency and seam-leveling peak RAM.",
+        "options": {
+            "fast-orthophoto": False,
+            "feature-quality": "medium",
+            "pc-quality": "low",
+            "orthophoto-resolution": 5.0,
+            "dem-resolution": 10.0,
+            "dsm": True,
+            "dtm": True,
+            "mesh-size": 100000,
+            "skip-3dmodel": False,
+            "texturing-skip-global-seam-leveling": True,
+            "auto-boundary": True,
+            "cog": True,
+            "max-concurrency": 4,
+        },
+    },
     "fast": {
         "label": "Fast Processing",
         "description": "Quick orthomosaic preview with reduced resolution. Ideal for field checks.",

@@ -46,4 +46,14 @@
 - **Cross-method agreement (NOT human ground-truth accuracy):** `OEM Vegetation` vs deterministic `ExG RGB` on full-res Aukerman → **Precision `0.9334`**, **Recall `0.9992`**, **F1 `0.9652`**, **IoU `0.9327`** (no manually digitized ground-truth shapefile exists for Aukerman).
 - **SpaceNet 2 Paris `SegFormer-B0` domain shift:** Reported `IoU 0.7063` / `Dice 0.8165` on dense European satellite rooftops, but scored max probability `0.02` on Aukerman's single isolated rural park pavilion — demonstrating why multi-class **`OpenEarthMap U-Net`** is set as the default aerial model.
 - **RGB Vegetation Limitation:** Visible green/land-cover detection is strictly **NOT equivalent to calibrated NIR NDVI** plant-health analysis.
-- **Docker Live Check Note:** Docker Desktop daemon was stopped following host restart during this turn; models reside in `storage/models/` and need copying into `aeromap_storage` + `web` rebuild once Docker Desktop starts (`AI_MODEL_REGISTRY.md` §4).
+- **Docker Live Check (Verified 2026-12-26):** All three MIT `.onnx` models (`162.32 MB` total) are installed in persistent named volume `aeromap_storage:/app/storage/models` (visible to both `aeromap-web` and `aeromap-worker` and confirmed intact across container rebuild/recreate). Live Chrome QA on `http://127.0.0.1:8080/ai/1` executed real CPU inference (`ai_building #1`: `3` buildings / `251.32 m²` in `3.63 s`, `approved`; `ai_road #2`: `2,781.13 m²` / `889.67 m` centerline in `3.38 s`; `ai_vegetation #3`: `77,782.06 m²` / `91.6%` cover in `3.57 s`), verified all 3 colored overlays & toggles, **18/18 GIS exports HTTP `200`** (`geojson`/`shp`/`kml`/`kmz`/`dxf`/`csv`), **0 console errors**, **0 4xx/5xx**, and **0 external internet requests**.
+
+---
+
+## 4. Live Docker & Threshold Sensitivity Verification (`aeromap-web`)
+- **Threshold Monotonicity (`OpenEarthMap U-Net` Building, `max_dim=1024`):**
+  - `0.30` → `2` buildings, `248.54 m²` (mean conf `0.9898`, `1.84 s`)
+  - `0.50` → `2` buildings, `247.49 m²` (mean conf `0.9950`, `1.83 s`)
+  - `0.90` → `2` buildings, `243.70 m²` (mean conf `0.9989`, `1.82 s`)
+- **Alternate Models Inside Container (`max_dim=1024`):** `SegFormer-B0` `0.70 s` (`0` rural buildings — expected domain shift), `Massachusetts Roads U-Net` `5.19 s`, `ExG RGB` `0.13 s` (`72,900.11 m²`, `85.86%`).
+- **RBAC Enforcement Fixed (`app.py`):** Fixed `api_ai_models_upload`/`delete` typo → `api_ai_model_upload`/`delete`; confirmed `viewer` receives **HTTP `403`** on both endpoints.

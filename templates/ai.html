@@ -7,7 +7,7 @@
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
   <h1>AI Intelligence</h1>
-  <select id="proj-select" style="width:280px">
+  <select id="proj-select" aria-label="Select project" style="width:280px">
     <option value="">Choose a project...</option>
     {% for p in projects %}
     <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
@@ -25,7 +25,7 @@
     <span class="badge">weights: {{ ai_caps.installed_weights|length }}</span>
   </div>
   <form id="model-upload-form" class="row" style="margin-bottom:.5rem">
-    <input type="file" name="model" accept=".onnx" required style="width:auto">
+    <input type="file" name="model" aria-label="ONNX model file" accept=".onnx" required style="width:auto">
     <button class="btn secondary small" type="submit">Upload &amp; Validate .onnx Model</button>
     <span class="small muted" id="model-msg"></span>
   </form>
@@ -58,7 +58,7 @@
     <div class="card" style="border-top:3px solid #ef4444">
       <h2 style="margin-bottom:.3rem">1. Building Detection</h2>
       <p class="muted small" style="margin:0 0 .6rem">Extracts georeferenced building footprint polygons, count &amp; total area (m²).</p>
-      <label class="small">Model</label>
+      <label class="small" for="det-building-model">Model</label>
       <select id="det-building-model">
         {% for m in models if m.loadable and ('building' == m.category or 'building' in (m.categories|default([]))) %}
           <option value="{{ m.name }}" {% if 'openearthmap' in m.name %}selected{% endif %}>{{ m.name }} ({{ m.license }})</option>
@@ -66,11 +66,11 @@
           <option value="">No building .onnx installed</option>
         {% endfor %}
       </select>
-      <label class="small">Orthomosaic</label>
+      <label class="small" for="det-building-ortho">Orthomosaic</label>
       <select id="det-building-ortho">
         {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
       </select>
-      <label class="small">Confidence Threshold: <span id="det-building-thr-val">0.50</span></label>
+      <label class="small" for="det-building-thr">Confidence Threshold: <span id="det-building-thr-val">0.50</span></label>
       <input type="range" id="det-building-thr" min="0.1" max="0.95" step="0.05" value="0.5" style="width:100%">
       <button class="btn small det-run-btn" type="button" data-cat="building" style="width:100%;margin-top:.55rem;background:#dc2626" {% if not orthos %}disabled{% endif %}>Start Building Detection</button>
       <div class="small muted" id="det-building-msg" style="margin-top:.4rem"></div>
@@ -80,7 +80,7 @@
     <div class="card" style="border-top:3px solid #3b82f6">
       <h2 style="margin-bottom:.3rem">2. Road Detection</h2>
       <p class="muted small" style="margin:0 0 .6rem">Extracts road mask polygons, road area (m²) &amp; thinned centerline length (m).</p>
-      <label class="small">Model</label>
+      <label class="small" for="det-road-model">Model</label>
       <select id="det-road-model">
         {% for m in models if m.loadable and ('road' == m.category or 'road' in (m.categories|default([]))) %}
           <option value="{{ m.name }}" {% if 'openearthmap' in m.name %}selected{% endif %}>{{ m.name }} ({{ m.license }})</option>
@@ -88,11 +88,11 @@
           <option value="">No road .onnx installed</option>
         {% endfor %}
       </select>
-      <label class="small">Orthomosaic</label>
+      <label class="small" for="det-road-ortho">Orthomosaic</label>
       <select id="det-road-ortho">
         {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
       </select>
-      <label class="small">Confidence Threshold: <span id="det-road-thr-val">0.50</span></label>
+      <label class="small" for="det-road-thr">Confidence Threshold: <span id="det-road-thr-val">0.50</span></label>
       <input type="range" id="det-road-thr" min="0.1" max="0.95" step="0.05" value="0.5" style="width:100%">
       <button class="btn small det-run-btn" type="button" data-cat="road" style="width:100%;margin-top:.55rem;background:#2563eb" {% if not orthos %}disabled{% endif %}>Start Road Detection</button>
       <div class="small muted" id="det-road-msg" style="margin-top:.4rem"></div>
@@ -102,19 +102,20 @@
     <div class="card" style="border-top:3px solid #22c55e">
       <h2 style="margin-bottom:.3rem">3. Vegetation Detection</h2>
       <p class="muted small" style="margin:0 0 .6rem">Vegetation polygons, area &amp; coverage %. <em>RGB greenness is NOT equivalent to NIR NDVI.</em></p>
-      <label class="small">Model / Method</label>
+      <label class="small" for="det-vegetation-model">Model / Method</label>
       <select id="det-vegetation-model">
         {% for m in models if m.loadable and ('vegetation' == m.category or 'vegetation' in (m.categories|default([]))) %}
           <option value="{{ m.name }}">{{ m.name }} ({{ m.license }})</option>
         {% endfor %}
         <option value="builtin_exg">ExG RGB Greenness Index (built-in, NOT NDVI)</option>
       </select>
-      <label class="small">Orthomosaic</label>
+      <label class="small" for="det-vegetation-ortho">Orthomosaic</label>
       <select id="det-vegetation-ortho">
         {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
       </select>
-      <label class="small">Threshold: <span id="det-vegetation-thr-val">0.12</span></label>
-      <input type="range" id="det-vegetation-thr" min="0.02" max="0.9" step="0.02" value="0.12" style="width:100%">
+      {% set has_veg_onnx = models|selectattr('loadable')|selectattr('category', 'equalto', 'vegetation')|list|length > 0 %}
+      <label class="small" for="det-vegetation-thr">Threshold: <span id="det-vegetation-thr-val">{{ '0.50' if has_veg_onnx else '0.12' }}</span></label>
+      <input type="range" id="det-vegetation-thr" min="0.02" max="0.95" step="0.02" value="{{ '0.50' if has_veg_onnx else '0.12' }}" style="width:100%">
       <button class="btn small det-run-btn" type="button" data-cat="vegetation" style="width:100%;margin-top:.55rem;background:#16a34a" {% if not orthos %}disabled{% endif %}>Start Vegetation Detection</button>
       <div class="small muted" id="det-vegetation-msg" style="margin-top:.4rem"></div>
     </div>
@@ -194,7 +195,7 @@
       <tr>
         <td class="mono">#{{ a.id }}</td>
         <td class="mono small">{{ a.analysis_type }}</td>
-        <td class="small">{{ a.model_name }}<div class="muted" style="font-size:.72rem">{{ a.limitations[:85] }}...</div></td>
+        <td class="small">{{ a.model_name }}<div class="muted" style="font-size:.72rem" title="{{ a.limitations or '' }}">{{ (a.limitations or '')[:85] }}{% if (a.limitations or '')|length > 85 %}...{% endif %}</div></td>
         <td class="small">
           {% if a.analysis_type == 'ai_building' %}
             <strong>{{ a.results.building_count }}</strong> building(s) · {{ a.results.total_building_area_sqm }} m² ({{ a.results.duration_s }}s)
@@ -214,7 +215,7 @@
         </td>
         <td><span class="badge {{ 'ok' if a.reviewed_status == 'approved' else ('Failed' if a.reviewed_status == 'rejected' else '') }}">{{ a.reviewed_status }}</span></td>
         <td>
-          <div class="row" style="gap:.25rem;flex-wrap:wrap">
+          <div class="row" style="gap:.25rem;flex-wrap:nowrap;white-space:nowrap">
             {% if a.analysis_type in ('ai_building','ai_road','ai_vegetation','stockpile','change_detection') %}
               <a class="btn secondary small" href="/api/projects/{{ selected_project.id }}/ai/analyses/{{ a.id }}/export/geojson">GeoJSON</a>
               <a class="btn secondary small" href="/api/projects/{{ selected_project.id }}/ai/analyses/{{ a.id }}/export/shp">SHP</a>
@@ -265,6 +266,14 @@
     const vl = document.getElementById(`det-${cat}-thr-val`);
     sl?.addEventListener('input', () => { vl.textContent = Number(sl.value).toFixed(2); });
   });
+  document.getElementById('det-vegetation-model')?.addEventListener('change', e => {
+    const sl = document.getElementById('det-vegetation-thr');
+    const vl = document.getElementById('det-vegetation-thr-val');
+    if (!sl || !vl) return;
+    const defVal = e.target.value === 'builtin_exg' ? 0.12 : 0.50;
+    sl.value = defVal.toFixed(2);
+    vl.textContent = defVal.toFixed(2);
+  });
 
   document.querySelectorAll('.det-run-btn').forEach(btn => btn.addEventListener('click', async () => {
     const cat = btn.dataset.cat;
@@ -304,13 +313,11 @@
     if (ortho && ortho.bounds) map.fitBounds(ortho.bounds);
 
     const catLayers = { ai_building: L.layerGroup().addTo(map), ai_road: L.layerGroup().addTo(map), ai_vegetation: L.layerGroup().addTo(map) };
-    const latest = {};
-    const analysesData = {{ analyses|tojson }};
-    analysesData.forEach(a => {
-      if (catLayers[a.analysis_type] && !latest[a.analysis_type] && a.results && a.results.bounds_wgs84) {
-        latest[a.analysis_type] = a;
+    const overlayLayers = {{ (overlay_layers if overlay_layers is defined else [])|tojson }};
+    overlayLayers.forEach(a => {
+      if (catLayers[a.analysis_type] && a.bounds_wgs84) {
         const ovUrl = `/api/projects/${PID}/ai/analyses/${a.id}/overlay.png`;
-        L.imageOverlay(ovUrl, a.results.bounds_wgs84, { opacity: 0.78 }).addTo(catLayers[a.analysis_type]);
+        L.imageOverlay(ovUrl, a.bounds_wgs84, { opacity: 0.78 }).addTo(catLayers[a.analysis_type]);
       }
     });
     document.querySelectorAll('.ov-toggle').forEach(chk => chk.addEventListener('change', () => {

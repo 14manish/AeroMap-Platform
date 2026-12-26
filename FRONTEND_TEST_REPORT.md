@@ -64,3 +64,15 @@
 - `/3d-models/1`: **PASS** — export links update `#10` → `#7` on dropdown switch + friendly Draco fallback message.
 - `/map-viewer/2`: **PASS** — Project `#2` auto-registered orthomosaic (`30/30` tiles HTTP `200`) + `Native E2E Test Polygon ✓` (`3,255.3 m²`). **0 console errors, 0 HTTP 404s**.
 - `/3d-models/2`: **PASS** — Project `#2` auto-registered uncompressed `.obj` mesh `#17` (`189,664` verts / `275,149` tris / `197,350` UVs) rendered crisply in WebGL. **0 JS errors, 0 HTTP 404s**. Screenshot: `steps/543/media_0.png`.
+
+## 5. Live AI Feature Detection Chrome QA (`/ai/1`, Post-Deployment)
+- **Status:** **PASS — 7/7 live checks verified** (`http://127.0.0.1:8080/ai/1`, all 3 MIT `.onnx` models installed in persistent volume `aeromap_storage:/app/storage/models`).
+- **Model Registry & Defaults:** `ml_object_detection: ready`, `onnxruntime: ready`, `weights: 3` (`Loadable`); all 3 cards default to `vegetation_openearthmap_unet.onnx (MIT)` and `0.50`; Vegetation slider auto-switches `0.50` ↔ `0.12` when toggling `builtin_exg`.
+- **Live Inference Runs:**
+  - `#1 ai_building`: `3` building(s) · `251.32 m²` (`3.63 s`, `approved` persisted across reload & container recreate)
+  - `#2 ai_road`: `2,781.13 m²` · `~889.67 m` centerline (`3.38 s`)
+  - `#3 ai_vegetation`: `77,782.06 m²` · `91.6%` cover (`3.57 s`)
+- **Overlays & Exports:** Red/blue/green PNG overlays (`8.4 KB`, `13.1 KB`, `22.8 KB`, HTTP `200`) align accurately over the Aukerman `5 cm/px` orthomosaic; `Vegetation` checkbox cleanly toggles green layer independently; **18/18 export checks HTTP `200`** (`geojson`/`shp`/`kml`/`kmz`/`dxf`/`csv`, GeoJSON sizes `36,182 B` / `235,253 B` / `744,633 B`).
+- **UI Polish Fixed & Re-Verified:** Single-line `GeoJSON / SHP / Approve / Reject` actions, limitation hover tooltip, accessible `<label for>` attributes, lightweight `overlay_layers` payload (no embedded GeoJSON blobs in HTML), and `viewer` RBAC `403` fix on model upload/delete.
+- **Offline / Console Audit (Post-Rebuild):** **0 console messages** (0 JS errors, 0 a11y warnings), **0 HTTP 4xx/5xx**, **0 external internet requests** (`37/37` requests hit `127.0.0.1:8080` or `data:`).
+- **Verified Screenshots:** `steps/565/media_0.png` (registry + 3 cards), `steps/598/media_0.png` (all 3 overlays), `steps/603/media_0.png` (Buildings + Roads only), `steps/622/media_0.png` (initial history table), `steps/656/media_0.png` (polished single-line Actions table).

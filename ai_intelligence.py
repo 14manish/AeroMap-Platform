@@ -318,8 +318,8 @@ def _vectorize_mask_to_geojson(
         if prob_map is not None:
             minx, miny, maxx, maxy = poly_crs.bounds
             inv = ~transform
-            c0, r0 = inv * (minx, maxy)
-            c1, r1 = inv * (maxx, miny)
+            c0, r0 = inv @ (minx, maxy)
+            c1, r1 = inv @ (maxx, miny)
             r0i, r1i = max(0, int(min(r0, r1))), min(mask.shape[0], int(max(r0, r1)) + 1)
             c0i, c1i = max(0, int(min(c0, c1))), min(mask.shape[1], int(max(c0, c1)) + 1)
             sub_m = mask[r0i:r1i, c0i:c1i]
@@ -395,7 +395,7 @@ def _read_working_rgb_geotiff(tif_path: Path, max_dim: int = 1536):
             valid = alpha > 0
         else:
             valid = np.any(rgb > 0, axis=0)
-        tr = ds.transform * Affine.scale(ds.width / float(out_w), ds.height / float(out_h))
+        tr = ds.transform @ Affine.scale(ds.width / float(out_w), ds.height / float(out_h))
         to_wgs = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True)
         w, s = to_wgs.transform(ds.bounds.left, ds.bounds.bottom)
         e, n = to_wgs.transform(ds.bounds.right, ds.bounds.top)

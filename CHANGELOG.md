@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### AI Feature Detection — Live Docker Deployment & Chrome QA (2026-12-26)
+- **Persistent Model Install & Rebuild:** Installed all 3 MIT `.onnx` models (`162.32 MB`) into persistent volume `aeromap_storage:/app/storage/models` (shared by `aeromap-web` and `aeromap-worker`); rebuilt/recreated both containers without touching `erp-*` or `wgsp_*` services and confirmed persistence across container recreation.
+- **Bug & Security Fixes:** Fixed `app.py` RBAC endpoint typo (`api_ai_models_upload`/`delete` → `api_ai_model_upload`/`delete`, verified `viewer` receives HTTP `403`), replaced `rasterio` `Affine` `*` with `@` in `ai_intelligence.py` (eliminated all 6 `PendingDeprecationWarning`s), passed lightweight `overlay_layers` from `ai_routes.py` (removed full GeoJSON blobs from HTML), auto-synced Vegetation slider (`0.50` ONNX ↔ `0.12` `builtin_exg`), guarded `limitations` against `None`, added `<label for>`/`aria-label`, hover tooltips, and single-line `ACTIONS` buttons in `templates/ai.html`.
+- **Live Verification (`http://127.0.0.1:8080/ai/1`):** Verified **7/7 Chrome QA checks** (`ai_building #1`: `3` / `251.32 m²` / `3.63 s` / `approved`; `ai_road #2`: `2,781.13 m²` / `~889.67 m` / `3.38 s`; `ai_vegetation #3`: `77,782.06 m²` / `91.6%` / `3.57 s`), **18/18 GIS exports HTTP `200`**, monotonic threshold sensitivity (`0.30`/`0.50`/`0.90`), **0 console messages**, **0 4xx/5xx**, and **0 external requests**.
+- **Full Regression Suite:** **`51 passed, 1 warning in 402.57s (0:06:42)`** (single execution).
+
 ### AI Feature Detection Upgrade — `dev/platform-upgrade` (2026-12-26)
 - **3 MIT-Licensed Pretrained ONNX Models Converted & Verified (`AI_MODEL_REGISTRY.md`):**
   - `vegetation_openearthmap_unet.onnx` (`29.61 MB`, OpenEarthMap 9-class U-Net, `max_diff = 3.81e-05`, `ORT = 0.205 s`) — primary multi-class model for **Buildings (`cls 8`)**, **Roads (`cls 4`)**, and **Vegetation (`cls 2,5,7`)**.

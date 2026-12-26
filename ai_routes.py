@@ -80,11 +80,25 @@ def ai_page(project_id=None):
                 "SELECT id, image_name, original_name, storage_backend FROM project_images WHERE project_id=? ORDER BY id DESC LIMIT 50",
                 (project_id,),
             ).fetchall()]
+    overlay_layers = []
+    seen_cats = set()
+    for a in analyses:
+        t = a.get("analysis_type")
+        b = (a.get("results") or {}).get("bounds_wgs84")
+        if t in ("ai_building", "ai_road", "ai_vegetation") and b and t not in seen_cats:
+            seen_cats.add(t)
+            overlay_layers.append({
+                "id": int(a["id"]),
+                "analysis_type": t,
+                "bounds_wgs84": b,
+                "model_name": a.get("model_name") or "",
+            })
     return render_template(
         "ai.html",
         projects=projects,
         selected_project=selected,
         analyses=analyses,
+        overlay_layers=overlay_layers,
         messages=messages,
         dems=dems,
         orthos=orthos,

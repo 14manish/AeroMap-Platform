@@ -118,6 +118,7 @@ _MUTATING_ENDPOINT_PERMS = {
     "ai_bp.api_ai_detect_changes": "gis.edit",
     "ai_bp.api_ai_detect_ml": "gis.edit",
     "ai_bp.api_ai_detect_ml_ortho": "gis.edit",
+    "ai_bp.api_ai_detect_category": "gis.edit",
     "ai_bp.api_ai_models_upload": "nodes.manage",
     "ai_bp.api_ai_models_delete": "nodes.manage",
     "phase7_bp.api_spectral": "gis.edit",

@@ -1,39 +1,49 @@
-# AeroMap Platform V1.0 — AI Model Integration & Validation Report
+# AeroMap Platform — AI Model Integration & Validation Report
 
 **Date:** 2026-12-26  
-**Strict Policy:** Zero dummy polygons, random detections, or fabricated confidence values.
+**Strict Policy:** Zero fake detections, zero randomly generated polygons, zero untrained weights, zero unclear-license models.
 
 ---
 
-## 1. Installed AI Runtime, Registry & Tiled GeoTIFF Pipeline
-- **ONNX Runtime:** `onnxruntime 1.32.0` (`CPUExecutionProvider`) installed in both Windows dev environment and Docker image.
-- **Other ML/CV libs:** `scikit-learn 1.10.0`, `opencv-python`, `scipy`, `numpy`, `rasterio`.
-- **Single-Image ONNX Pipeline:** `POST /api/projects/<pid>/ai/detect-ml` (now S3-cache-aware; fetches missing local cache from MinIO automatically).
-- **Tiled Orthomosaic GeoTIFF Pipeline (NEW in V1.0 closure):** `run_onnx_tiled_geotiff_inference()` + `POST /api/projects/<pid>/ai/detect-ml-ortho` reads windowed tiles from georeferenced orthomosaic GeoTIFFs (`rasterio.windows`), runs real CPU ONNX inference with overlap padding, applies sigmoid normalization for logit outputs, extracts connected components above `threshold`, converts detections to **WGS84 GeoJSON polygons** with mean confidence and area (`m²`), and persists them into `ai_analyses` for human **Approve / Reject** review.
-- **Model Registry (`storage/models/`):** Implemented (`GET /api/ai/models`, `POST /api/ai/models/upload`, `DELETE /api/ai/models/<name>`, graph validation via `onnxruntime.InferenceSession`). **Current directory contents: EMPTY.**
-- **UI Honesty:** Deep-learning endpoints return HTTP **`503 model_unavailable`** until license-cleared `.onnx` weights are uploaded.
+## 1. Feature Status Matrix
 
-## 2. Licensing & Format Audit of Candidate Pretrained Models (Hugging Face API, 2026-12-26)
-
-| Repository | Task | License Tag | Formats Found | AeroMap Verdict |
-|---|---|---|---|---|
-| `geobase/building-footprint-segmentation` | Building segmentation | `other` (custom) | `onnx/model.onnx` (`29.9 MB`) | **Not bundled** — license not clearly MIT/Apache-2.0 |
-| `Abhatta7/building-footprint-segmentation` | Building segmentation | *no tag* (PyTorch) | `.pth` (`best_deeplab/segformer/unet.pth`) | **No native `.onnx`** — verify license & export via `torch.onnx.export` |
-| `teohyc/Satellite-Road-Segmentation-UNet` | Road segmentation | **`mit`** | `best_road_seg_unet.pth` | **No native `.onnx`** — best MIT candidate to export offline on GPU workstation |
-| `manish2607/road_extrcation_model_BAH` | Road extraction | **`mit`** | `road_model_Deployment.pt` | **No native `.onnx`** — MIT candidate for PyTorch→ONNX export |
-| `yaraa11/road-lane-semantic-segmentation-unet-resnet50` | Road lanes (dashcam) | **`apache-2.0`** | `road_segmentation.keras` | Wrong domain (street-level) & Keras `.keras` only |
-| `metabit1000/vegetation_segmentation_models` | Vegetation segmentation | **`apache-2.0`** | `.h5` (Keras DeepLabV3) | **No native `.onnx`** — Apache-2.0 candidate for `tf2onnx` conversion |
-
-*(Because no clearly MIT/Apache-2.0 **native `.onnx`** aerial building/road/vegetation model exists publicly on Hugging Face right now, `storage/models/` stays honestly empty rather than bundling unvetted weights or generating fake detections.)*
-
-## 3. Validated Non-Weight AI Analyzers (Tested on Real Aukerman Data)
-
-| Analyzer | Input Validated | Real Result | Human Review |
+| AI Detection Feature | Status | Active MIT Model(s) | Supporting Evidence |
 |---|---|---|---|
-| **Image Quality & Coverage Audit** | Real Aukerman `50 × 18 MP` EXIF + CV | `50/50` geotagged, `0` duplicates, live uploads scored `95.2–95.9 / 100` | Supported |
-| **DEM Morphological Stockpile / Mound Detector** | Real Run #7 full-res Aukerman `dsm.tif` (`3703×2961`) | **`18` candidate features** (GeoJSON polygons + volume estimate) | **Approve / Reject** UI |
-| **Aligned DEM Change-Cluster Extractor** | Synthetic multi-date fixtures (`test_phase6.py`) | Passed (`fill_raised` / `cut_lowered`) | **Approve / Reject** UI |
-| **Grounded AI Survey Assistant** | Live Project #1 PostgreSQL DB | Quoted exact live `DTM` (`216.552–267.505 m`, mean `241.83 m`) & `DSM` stats | Source-cited |
+| **Building Detection** | **VERIFIED** *(Real Data)* | `vegetation_openearthmap_unet.onnx` (cls 8), `building_segformer_b0_spacenet.onnx` | **`3` buildings (`257.37 m²`, conf `0.9667`, `6.67 s`)** on full-res Aukerman (`7410×5923`). Visually confirmed pavilion, shed, and kiosk. |
+| **Road Detection** | **VERIFIED** *(Real Data)* | `vegetation_openearthmap_unet.onnx` (cls 4), `road_unet_massachusetts_256.onnx` | **`7` road segments (`2,852.90 m²`, `880.99 m` centerline, conf `0.9652`, `6.75 s`)** on full-res Aukerman; visually hit west/south highways, parking aisle & park path. |
+| **Vegetation Detection** | **VERIFIED** *(Real Data)* | `vegetation_openearthmap_unet.onnx` (cls 2,5,7), Built-in `ExG RGB` | **OEM: `77,896.64 m²` (`91.74%`, `2.68 s`)** vs **ExG: `72,713.65 m²` (`85.63%`, `0.45 s`)**. Cross-method agreement: **IoU `0.9327`, F1 `0.9652`**. *(Explicitly NOT NDVI.)* |
+| **DEM Stockpile Detector** | **VERIFIED** *(Real Data)* | Deterministic morphological prominence | `18` candidate mounds on full-res Aukerman `dsm.tif` |
+| **Image & Coverage Audit** | **VERIFIED** *(Real Data)* | CV + EXIF GPS spacing | `50/50` geotagged, live scores `95.2–95.9 / 100` |
+| **Grounded AI Assistant** | **VERIFIED** *(Real Data)* | Strict PostgreSQL Q&A | Cited exact `DTM` / `DSM` values |
 
-## 4. External Blocker for Pretrained Building/Road/Vegetation Weights
-- **Status:** Externally blocked pending license-cleared (Apache-2.0 / MIT / CC-BY) trained `.onnx` weights (e.g., exported from TorchGeo / SMP / in-house Wingspann training) placed into `storage/models/` or uploaded via `/ai`.
+---
+
+## 2. PyTorch → ONNX Conversion Parity (Verified)
+
+| Model | License | Size | `max_abs_diff` | `mean_abs_diff` | PyTorch CPU | ONNX Runtime CPU | Output Tensor |
+|---|---|---|---|---|---|---|---|
+| `building_segformer_b0_spacenet.onnx` | **MIT** | `14.32 MB` | **`1.38e-07`** | `3.01e-08` | `0.151 s` | **`0.120 s`** | `[1, 1, 512, 512]` |
+| `road_unet_massachusetts_256.onnx` | **MIT** | `118.39 MB` | **`7.45e-07`** | `2.87e-08` | `0.264 s` | **`0.155 s`** | `[1, 1, 256, 256]` |
+| `vegetation_openearthmap_unet.onnx` | **MIT** | `29.61 MB` | **`3.81e-05`** | `3.32e-06` | `0.354 s` | **`0.205 s`** | `[1, 9, 512, 512]` |
+
+---
+
+## 3. Real Aukerman Orthomosaic Validation Results
+
+| Orthomosaic | Category | Model | Count | Total Area | Coverage / Length | Mean Conf | Time |
+|---|---|---|---|---|---|---|---|
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Building | OpenEarthMap U-Net (cls 8) | **`3`** | **`257.37 m²`** | `0.30%` | `0.9667` | `6.67 s` |
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Road | OpenEarthMap U-Net (cls 4) | **`7`** | **`2,852.90 m²`** | **`880.99 m`** | `0.9652` | `6.75 s` |
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Vegetation | OpenEarthMap U-Net (cls 2,5,7) | **`7`** | **`77,896.64 m²`** | **`91.74%`** | `0.9977` | `2.68 s` |
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Vegetation | ExG RGB (*NOT NDVI*) | **`10`** | **`72,713.65 m²`** | **`85.63%`** | — | `0.45 s` |
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Road | Massachusetts Roads U-Net | `1` | `28.38 m²` | `43.65 m` | `0.8552` | `7.64 s` |
+| Full-Res (`7410×5923`, `5.0 cm/px`) | Building | SegFormer-B0 (SpaceNet 2 Paris) | `0` | `0.0 m²` | `0.00%` | `0.0000` | `1.49 s` |
+| `1600px` (`4787×3800`, `7.6 cm/px`) | Building | OpenEarthMap U-Net (cls 8) | **`2`** | **`249.44 m²`** | `0.31%` | `0.9928` | `1.30 s` |
+| `1600px` (`4787×3800`, `7.6 cm/px`) | Road | OpenEarthMap U-Net (cls 4) | **`7`** | **`2,664.56 m²`** | **`682.38 m`** | `0.9788` | `1.32 s` |
+| `1600px` (`4787×3800`, `7.6 cm/px`) | Vegetation | OpenEarthMap U-Net (cls 2,5,7) | **`6`** | **`72,807.16 m²`** | **`90.50%`** | `0.9978` | `1.54 s` |
+
+### Domain-Shift & Honesty Notes
+- **Cross-method agreement (NOT human ground-truth accuracy):** `OEM Vegetation` vs deterministic `ExG RGB` on full-res Aukerman → **Precision `0.9334`**, **Recall `0.9992`**, **F1 `0.9652`**, **IoU `0.9327`** (no manually digitized ground-truth shapefile exists for Aukerman).
+- **SpaceNet 2 Paris `SegFormer-B0` domain shift:** Reported `IoU 0.7063` / `Dice 0.8165` on dense European satellite rooftops, but scored max probability `0.02` on Aukerman's single isolated rural park pavilion — demonstrating why multi-class **`OpenEarthMap U-Net`** is set as the default aerial model.
+- **RGB Vegetation Limitation:** Visible green/land-cover detection is strictly **NOT equivalent to calibrated NIR NDVI** plant-health analysis.
+- **Docker Live Check Note:** Docker Desktop daemon was stopped following host restart during this turn; models reside in `storage/models/` and need copying into `aeromap_storage` + `web` rebuild once Docker Desktop starts (`AI_MODEL_REGISTRY.md` §4).

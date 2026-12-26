@@ -34,6 +34,93 @@ def _models_dir() -> Path:
     return d
 
 
+# Known metadata for curated, license-cleared pretrained ONNX models.
+# Unknown user-uploaded .onnx files still load & run safely using generic metadata.
+MODEL_METADATA_REGISTRY: dict[str, dict] = {
+    "building_segformer_b0_spacenet.onnx": {
+        "category": "building",
+        "architecture": "SegFormer-B0",
+        "license": "MIT",
+        "source_repo": "Abhatta7/building-footprint-segmentation",
+        "training_dataset": "SpaceNet 2 Paris Buildings (512x512 RGB)",
+        "normalization": "minmax",
+        "input_size": [512, 512],
+        "output_activation": "identity",  # sigmoid already baked into exported graph
+        "reported_metrics": {"iou": 0.7063, "dice": 0.8165, "mean_count_error": 2.02},
+        "target_label": "building",
+    },
+    "building_unet_spacenet.onnx": {
+        "category": "building",
+        "architecture": "U-Net",
+        "license": "MIT",
+        "source_repo": "Abhatta7/building-footprint-segmentation",
+        "training_dataset": "SpaceNet 2 Paris Buildings (512x512 RGB)",
+        "normalization": "minmax",
+        "input_size": [512, 512],
+        "output_activation": "identity",
+        "reported_metrics": {"iou": 0.6256, "dice": 0.7438, "mean_count_error": 2.21},
+        "target_label": "building",
+    },
+    "road_bah_256.onnx": {
+        "category": "road",
+        "architecture": "PyTorch Semantic Segmentation (TorchScript export)",
+        "license": "MIT",
+        "source_repo": "manish2607/road_extrcation_model_BAH",
+        "training_dataset": "Satellite Road Dataset (256x256 RGB)",
+        "normalization": "unit_01",
+        "input_size": [256, 256],
+        "output_activation": "auto",
+        "reported_metrics": {},
+        "target_label": "road",
+    },
+    "road_unet_massachusetts_256.onnx": {
+        "category": "road",
+        "architecture": "U-Net",
+        "license": "MIT",
+        "source_repo": "teohyc/Satellite-Road-Segmentation-UNet",
+        "training_dataset": "Massachusetts Roads Dataset (256x256 RGB)",
+        "normalization": "unit_01",
+        "input_size": [256, 256],
+        "output_activation": "identity",  # sigmoid baked into exported graph
+        "reported_metrics": {},
+        "target_label": "road",
+    },
+    "vegetation_openearthmap_unet.onnx": {
+        "category": "vegetation",
+        "categories": ["building", "road", "vegetation"],
+        "class_map": {
+            "building": [8],
+            "road": [4],
+            "vegetation": [2, 5, 7],
+            "water": [6],
+        },
+        "architecture": "U-Net (OpenEarthMap 9-class)",
+        "license": "MIT",
+        "source_repo": "odil111/unet-fine-tuned-on-openearthmap",
+        "training_dataset": "OpenEarthMap (aerial: Bareland, Rangeland, Developed, Road, Tree, Water, Agriculture, Building)",
+        "normalization": "unit_01",
+        "input_size": [512, 512],
+        "output_activation": "softmax_classes",
+        "target_classes": [2, 5, 7],
+        "reported_metrics": {"note": "Multi-class aerial model validated on Aukerman 5 cm/px ortho"},
+        "target_label": "vegetation",
+    },
+}
+
+
+def get_model_metadata(model_name: str) -> dict:
+    return MODEL_METADATA_REGISTRY.get(model_name, {
+        "category": "generic",
+        "architecture": "Custom ONNX",
+        "license": "User-supplied",
+        "source_repo": "Local upload",
+        "training_dataset": "User-supplied",
+        "normalization": "unit_01",
+        "output_activation": "auto",
+        "target_label": "feature",
+    })
+
+
 def list_installed_models() -> list[dict]:
     """List real local ONNX/PyTorch model weight files inside storage/models/."""
     models_dir = _models_dir()
@@ -41,6 +128,7 @@ def list_installed_models() -> list[dict]:
     for f in sorted(models_dir.iterdir()):
         if not f.is_file() or f.suffix.lower() not in (".onnx", ".pt", ".pth"):
             continue
+        meta = get_model_metadata(f.name)
         item = {
             "name": f.name,
             "format": f.suffix.lower().lstrip("."),
@@ -48,6 +136,7 @@ def list_installed_models() -> list[dict]:
             "loadable": False,
             "inputs": [],
             "outputs": [],
+            **meta,
         }
         if f.suffix.lower() == ".onnx" and _has("onnxruntime"):
             try:
@@ -146,35 +235,205 @@ def run_onnx_inference(model_path: Path, image_path: Path) -> dict:
     }
 
 
+_CATEGORY_COLORS = {
+    "building": (239, 68, 68, 150),    # Red-500
+    "road": (59, 130, 246, 155),       # Blue-500
+    "vegetation": (34, 197, 94, 135),  # Green-500
+    "generic": (245, 158, 11, 145),    # Amber-500
+}
+
+
+def _estimate_centerline_length_m(mask: np.ndarray, res_x: float, res_y: float) -> float:
+    """Estimate road centerline length (m) using pure-NumPy/SciPy iterative morphological thinning."""
+    if not np.any(mask):
+        return 0.0
+    if _has("cv2"):
+        import cv2
+        img = (mask.astype(np.uint8) * 255)
+        skel = np.zeros_like(img)
+        elem = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+        work = img.copy()
+        for _ in range(128):
+            eroded = cv2.erode(work, elem)
+            temp = cv2.dilate(eroded, elem)
+            temp = cv2.subtract(work, temp)
+            skel = cv2.bitwise_or(skel, temp)
+            work = eroded
+            if cv2.countNonZero(work) == 0:
+                break
+        px_count = int(np.count_nonzero(skel))
+    else:
+        # Distance-transform ridge approximation fallback
+        dt = ndimage.distance_transform_edt(mask)
+        local_max = dt == ndimage.maximum_filter(dt, size=3)
+        px_count = int(np.count_nonzero(mask & local_max & (dt > 0.5)))
+    avg_res = (abs(res_x) + abs(res_y)) * 0.5
+    return round(px_count * avg_res, 2)
+
+
+def _save_mask_overlay_png(mask: np.ndarray, category: str, out_path: Path) -> None:
+    from PIL import Image
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    rgba = np.zeros((mask.shape[0], mask.shape[1], 4), dtype=np.uint8)
+    rgba[mask] = _CATEGORY_COLORS.get(category, _CATEGORY_COLORS["generic"])
+    Image.fromarray(rgba, mode="RGBA").save(out_path, optimize=True)
+
+
+def _vectorize_mask_to_geojson(
+    mask: np.ndarray,
+    prob_map: np.ndarray | None,
+    transform,
+    crs,
+    category: str,
+    model_name: str,
+    min_area_sqm: float,
+    max_features: int = 500,
+) -> tuple[list[dict], float]:
+    """Vectorize a binary mask into exact georeferenced WGS84 GeoJSON polygons."""
+    from rasterio.features import shapes as rio_shapes
+    from shapely.geometry import shape as shp_shape, mapping
+    from shapely.ops import transform as shp_transform
+
+    to_wgs = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
+    px_area = abs(transform.a * transform.e)
+    features: list[dict] = []
+    total_area = 0.0
+
+    # Simplify tolerance (~0.4 pixel) keeps polygons crisp without huge JSON payloads
+    simp_tol = max(abs(transform.a), abs(transform.e)) * 0.4
+
+    for geom_dict, val in rio_shapes(mask.astype(np.uint8), mask=mask, transform=transform):
+        if int(val) != 1:
+            continue
+        poly_crs = shp_shape(geom_dict)
+        if not poly_crs.is_valid:
+            poly_crs = poly_crs.buffer(0)
+        area_m2 = float(poly_crs.area)
+        if area_m2 < min_area_sqm:
+            continue
+        total_area += area_m2
+        if len(features) >= max_features:
+            continue
+        conf = None
+        if prob_map is not None:
+            minx, miny, maxx, maxy = poly_crs.bounds
+            inv = ~transform
+            c0, r0 = inv * (minx, maxy)
+            c1, r1 = inv * (maxx, miny)
+            r0i, r1i = max(0, int(min(r0, r1))), min(mask.shape[0], int(max(r0, r1)) + 1)
+            c0i, c1i = max(0, int(min(c0, c1))), min(mask.shape[1], int(max(c0, c1)) + 1)
+            sub_m = mask[r0i:r1i, c0i:c1i]
+            sub_p = prob_map[r0i:r1i, c0i:c1i]
+            if np.any(sub_m):
+                conf = round(float(np.mean(sub_p[sub_m])), 4)
+        poly_simp = poly_crs.simplify(simp_tol, preserve_topology=True)
+        if poly_simp.is_empty:
+            poly_simp = poly_crs
+        poly_wgs = shp_transform(to_wgs.transform, poly_simp)
+        features.append({
+            "type": "Feature",
+            "geometry": mapping(poly_wgs),
+            "properties": {
+                "category": category,
+                "model": model_name,
+                "confidence": conf,
+                "area_sqm": round(area_m2, 2),
+                "approx_pixels": int(round(area_m2 / max(px_area, 1e-9))),
+            },
+        })
+    return features, round(total_area, 2)
+
+
+def _normalize_tile(arr_chw: np.ndarray, mode: str) -> np.ndarray:
+    """Normalize RGB tile (C, H, W) float32 matching the source model's training preprocessing."""
+    x = arr_chw.astype(np.float32)
+    if mode == "minmax":
+        lo, hi = float(np.min(x)), float(np.max(x))
+        return (x - lo) / (hi - lo + 1e-6)
+    if mode == "imagenet":
+        x = x / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
+        return (x - mean) / std
+    return np.clip(x / 255.0, 0.0, 1.0)
+
+
+def _peak_ram_mib() -> float | None:
+    try:
+        p = Path("/proc/self/status")
+        if p.is_file():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                if line.startswith("VmHWM:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except Exception:
+        pass
+    return None
+
+
+def _read_working_rgb_geotiff(tif_path: Path, max_dim: int = 1536):
+    """Read RGB bands (3, H, W) uint8, valid-pixel mask, affine transform, CRS, WGS84 bounds."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import Affine
+
+    with rasterio.open(tif_path) as ds:
+        if ds.crs is None:
+            raise ValueError("Orthomosaic has no CRS; georeferenced detection requires a valid CRS.")
+        scale = max(1.0, max(ds.width, ds.height) / float(max_dim))
+        out_w = max(64, int(round(ds.width / scale)))
+        out_h = max(64, int(round(ds.height / scale)))
+        bands = list(range(1, min(3, ds.count) + 1))
+        rgb = ds.read(bands, out_shape=(len(bands), out_h, out_w), resampling=Resampling.bilinear)
+        if rgb.shape[0] == 1:
+            rgb = np.repeat(rgb, 3, axis=0)
+        if rgb.dtype != np.uint8:
+            mx = float(np.max(rgb)) or 1.0
+            rgb = np.clip((rgb.astype(np.float32) / mx) * 255.0, 0, 255).astype(np.uint8)
+        # Valid mask: alpha band if present (ODM ortho has band 4), else non-black pixels
+        if ds.count >= 4:
+            alpha = ds.read(4, out_shape=(out_h, out_w), resampling=Resampling.nearest)
+            valid = alpha > 0
+        else:
+            valid = np.any(rgb > 0, axis=0)
+        tr = ds.transform * Affine.scale(ds.width / float(out_w), ds.height / float(out_h))
+        to_wgs = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True)
+        w, s = to_wgs.transform(ds.bounds.left, ds.bounds.bottom)
+        e, n = to_wgs.transform(ds.bounds.right, ds.bounds.top)
+        bounds_wgs = [[float(s), float(w)], [float(n), float(e)]]
+        return rgb, valid, tr, ds.crs, bounds_wgs, (ds.width, ds.height)
+
+
 def run_onnx_tiled_geotiff_inference(
     model_path: Path,
     tif_path: Path,
+    category: str | None = None,
     threshold: float = 0.5,
-    min_area_sqm: float = 4.0,
+    min_area_sqm: float = 6.0,
     max_tiles: int = 64,
-    overlap_px: int = 32,
+    overlap_px: int = 64,
+    max_dim: int = 1536,
+    overlay_path: Path | None = None,
 ) -> tuple[dict, dict]:
-    """Execute windowed tile-based ONNX inference on a georeferenced GeoTIFF orthomosaic.
-
-    Converts positive probability mask pixels above `threshold` into real WGS84 GeoJSON
-    polygons with per-polygon mean/max confidence scores (no dummy detections).
-    """
+    """Run stitched overlapping-tile CPU ONNX inference on a real georeferenced RGB orthomosaic."""
+    import time
     if not _has("onnxruntime"):
         raise RuntimeError("onnxruntime is not installed.")
     if not _has("rasterio"):
         raise RuntimeError("rasterio is required for georeferenced orthomosaic tile inference.")
     import onnxruntime as ort
-    import rasterio
-    from rasterio.windows import Window
-    from shapely.geometry import Polygon, mapping
-    from shapely.ops import transform as shp_transform
 
+    t0 = time.time()
     model_path = Path(model_path)
     tif_path = Path(tif_path)
     if not model_path.is_file():
         raise FileNotFoundError(f"Model file not found: {model_path.name}")
     if not tif_path.is_file():
         raise FileNotFoundError(f"Orthomosaic not found: {tif_path.name}")
+
+    meta = get_model_metadata(model_path.name)
+    cat = (category or meta.get("category") or "generic").lower()
+    norm_mode = meta.get("normalization", "unit_01")
+    act_mode = meta.get("output_activation", "auto")
 
     sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
     inp = sess.get_inputs()[0]
@@ -190,94 +449,182 @@ def run_onnx_tiled_geotiff_inference(
         h_exp = int(shape[1]) if isinstance(shape[1], int) and shape[1] > 0 else 512
         w_exp = int(shape[2]) if isinstance(shape[2], int) and shape[2] > 0 else 512
 
-    out_name = sess.get_outputs()[0].name
-    features = []
-    tiles_processed = 0
-    step_y = max(64, h_exp - overlap_px)
-    step_x = max(64, w_exp - overlap_px)
+    # Category-specific target classes for multi-class models (e.g. OpenEarthMap 9-class U-Net)
+    class_map = meta.get("class_map") or {}
+    target_classes = class_map.get(cat, meta.get("target_classes", [0]))
 
-    with rasterio.open(tif_path) as ds:
-        if ds.crs is None:
-            raise ValueError("Orthomosaic has no CRS; georeferenced detection requires a valid CRS.")
-        to_wgs = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True)
-        px_area = abs(ds.transform.a * ds.transform.e)
-        for y0 in range(0, ds.height, step_y):
-            for x0 in range(0, ds.width, step_x):
-                if tiles_processed >= max_tiles:
-                    break
-                win_w = min(w_exp, ds.width - x0)
-                win_h = min(h_exp, ds.height - y0)
-                if win_w < 16 or win_h < 16:
-                    continue
-                win = Window(x0, y0, win_w, win_h)
-                bands = [1] if c_exp == 1 else list(range(1, min(3, ds.count) + 1))
-                data = ds.read(bands, window=win)
-                if data.size == 0 or np.all(data == 0):
-                    continue
-                # Pad partial edge tiles to model size
-                pad_arr = np.zeros((c_exp, h_exp, w_exp), dtype=np.float32)
-                if data.dtype == np.uint8:
-                    norm = data.astype(np.float32) / 255.0
+    out_name = sess.get_outputs()[0].name
+    rgb, valid, tr, crs, bounds_wgs, orig_wh = _read_working_rgb_geotiff(tif_path, max_dim=max_dim)
+    _, H, W = rgb.shape
+
+    prob_sum = np.zeros((H, W), dtype=np.float32)
+    weight_sum = np.zeros((H, W), dtype=np.float32)
+
+    # Smooth cosine/Hann weight window reduces tile seam artifacts during overlap blending
+    wy = np.hanning(h_exp).astype(np.float32)
+    wx = np.hanning(w_exp).astype(np.float32)
+    win_weight = np.outer(np.maximum(wy, 0.05), np.maximum(wx, 0.05))
+
+    step_y = max(32, h_exp - min(overlap_px, h_exp // 2))
+    step_x = max(32, w_exp - min(overlap_px, w_exp // 2))
+    ys = list(range(0, max(1, H - h_exp + 1), step_y))
+    xs = list(range(0, max(1, W - w_exp + 1), step_x))
+    if ys[-1] + h_exp < H:
+        ys.append(max(0, H - h_exp))
+    if xs[-1] + w_exp < W:
+        xs.append(max(0, W - w_exp))
+
+    tiles_processed = 0
+    for y0 in ys:
+        for x0 in xs:
+            if tiles_processed >= max_tiles:
+                break
+            th = min(h_exp, H - y0)
+            tw = min(w_exp, W - x0)
+            if not np.any(valid[y0:y0 + th, x0:x0 + tw]):
+                continue
+            patch = np.zeros((3, h_exp, w_exp), dtype=np.uint8)
+            patch[:, :th, :tw] = rgb[:, y0:y0 + th, x0:x0 + tw]
+            inp_patch = patch[:1] if c_exp == 1 else patch
+            norm = _normalize_tile(inp_patch, norm_mode)
+            tensor = norm[None, ...] if layout == "NCHW" else np.transpose(norm, (1, 2, 0))[None, ...]
+            pred = np.asarray(sess.run([out_name], {inp.name: tensor})[0], dtype=np.float32)
+            p = np.squeeze(pred)
+            if p.ndim == 3:
+                if act_mode == "softmax_classes":
+                    ex = np.exp(p - np.max(p, axis=0, keepdims=True))
+                    sm = ex / np.sum(ex, axis=0, keepdims=True)
+                    p = np.sum(sm[[c for c in target_classes if c < sm.shape[0]]], axis=0)
                 else:
-                    mx = float(np.max(data)) or 1.0
-                    norm = np.clip(data.astype(np.float32) / mx, 0.0, 1.0)
-                ch_copy = min(c_exp, norm.shape[0])
-                pad_arr[:ch_copy, :win_h, :win_w] = norm[:ch_copy]
-                tensor = pad_arr[None, ...] if layout == "NCHW" else np.transpose(pad_arr, (1, 2, 0))[None, ...]
-                pred = np.asarray(sess.run([out_name], {inp.name: tensor})[0], dtype=np.float32)
-                # Normalize probability map to 2D (h_exp, w_exp)
-                prob = np.squeeze(pred)
-                if prob.ndim == 3:
-                    prob = prob[0] if prob.shape[0] <= 16 else prob[..., 0]
-                if prob.ndim != 2:
-                    continue
-                # Sigmoid if logits fall outside [0, 1]
-                if prob.min() < -0.01 or prob.max() > 1.01:
-                    prob = 1.0 / (1.0 + np.exp(-np.clip(prob, -20.0, 20.0)))
-                prob_crop = prob[:win_h, :win_w]
-                mask = prob_crop >= float(threshold)
-                tiles_processed += 1
-                if not np.any(mask):
-                    continue
-                labeled, n_obj = ndimage.label(mask)
-                win_tr = ds.window_transform(win)
-                for oid in range(1, min(n_obj + 1, 200)):
-                    comp = labeled == oid
-                    area_m2 = float(np.sum(comp)) * px_area
-                    if area_m2 < min_area_sqm:
-                        continue
-                    ys, xs = np.where(comp)
-                    rmin, rmax = int(ys.min()), int(ys.max())
-                    cmin, cmax = int(xs.min()), int(xs.max())
-                    corners_crs = [
-                        win_tr * (cmin, rmin),
-                        win_tr * (cmax + 1, rmin),
-                        win_tr * (cmax + 1, rmax + 1),
-                        win_tr * (cmin, rmax + 1),
-                    ]
-                    poly_wgs = shp_transform(to_wgs.transform, Polygon(corners_crs))
-                    conf = float(np.mean(prob_crop[comp]))
-                    features.append({
-                        "type": "Feature",
-                        "geometry": mapping(poly_wgs),
-                        "properties": {
-                            "model": model_path.name,
-                            "confidence": round(conf, 4),
-                            "area_sqm": round(area_m2, 2),
-                            "tile": [int(x0), int(y0)],
-                        },
-                    })
+                    p = p[0] if p.shape[0] <= 16 else p[..., 0]
+            if p.ndim != 2:
+                continue
+            if act_mode == "auto" and (float(p.min()) < -0.01 or float(p.max()) > 1.01):
+                p = 1.0 / (1.0 + np.exp(-np.clip(p, -20.0, 20.0)))
+            p = np.clip(p, 0.0, 1.0)
+            prob_sum[y0:y0 + th, x0:x0 + tw] += p[:th, :tw] * win_weight[:th, :tw]
+            weight_sum[y0:y0 + th, x0:x0 + tw] += win_weight[:th, :tw]
+            tiles_processed += 1
+
+    prob_full = np.where(weight_sum > 0, prob_sum / np.maximum(weight_sum, 1e-6), 0.0)
+    raw_mask = (prob_full >= float(threshold)) & valid
+
+    # Morphological noise removal (keep real geometry crisp)
+    clean_mask = ndimage.binary_opening(raw_mask, structure=np.ones((3, 3), dtype=bool))
+    if cat == "building":
+        clean_mask = ndimage.binary_fill_holes(clean_mask)
+
+    if overlay_path is not None:
+        _save_mask_overlay_png(clean_mask, cat, Path(overlay_path))
+
+    features, total_area = _vectorize_mask_to_geojson(
+        clean_mask, prob_full, tr, crs, cat, model_path.name, min_area_sqm=float(min_area_sqm)
+    )
+    valid_area = float(np.count_nonzero(valid)) * abs(tr.a * tr.e)
+    coverage_pct = round((total_area / max(valid_area, 1e-6)) * 100.0, 2) if valid_area > 0 else 0.0
+    duration_s = round(time.time() - t0, 2)
 
     summary = {
+        "category": cat,
         "model_name": model_path.name,
+        "architecture": meta.get("architecture", "ONNX"),
+        "license": meta.get("license", "User-supplied"),
+        "source_repo": meta.get("source_repo", "Local"),
         "orthomosaic": tif_path.name,
+        "original_size": list(orig_wh),
+        "working_size": [int(W), int(H)],
+        "crs": str(crs),
+        "bounds_wgs84": bounds_wgs,
         "tiles_processed": tiles_processed,
-        "max_tiles": max_tiles,
+        "tile_size": [int(w_exp), int(h_exp)],
+        "overlap_px": int(overlap_px),
         "threshold": float(threshold),
         "detection_count": len(features),
+        "total_area_sqm": total_area,
+        "coverage_pct": coverage_pct,
+        "valid_area_sqm": round(valid_area, 2),
+        "mean_confidence": round(float(np.mean(prob_full[clean_mask])), 4) if np.any(clean_mask) else 0.0,
+        "duration_s": duration_s,
+        "peak_ram_mib": _peak_ram_mib(),
+        "has_overlay": overlay_path is not None,
+    }
+    if cat == "building":
+        summary["building_count"] = len(features)
+        summary["total_building_area_sqm"] = total_area
+    elif cat == "road":
+        summary["road_area_sqm"] = total_area
+        summary["road_length_m"] = _estimate_centerline_length_m(clean_mask, tr.a, tr.e)
+    elif cat == "vegetation":
+        summary["vegetation_area_sqm"] = total_area
+        summary["vegetation_coverage_pct"] = coverage_pct
+
+    summary["limitations"] = (
+        f"Real CPU ONNX Runtime inference ({model_path.name}, license: {summary['license']}). "
+        "Satellite-pretrained models may show domain shift on ultra-high-resolution drone imagery; "
+        "manual human review is required before survey use."
+        + (" RGB/land-cover vegetation detection is NOT equivalent to calibrated NIR NDVI." if cat == "vegetation" else "")
+    )
+    return summary, {"type": "FeatureCollection", "features": features}
+
+
+def detect_vegetation_rgb_exg(
+    tif_path: Path,
+    threshold: float = 0.12,
+    min_area_sqm: float = 8.0,
+    max_dim: int = 1536,
+    overlay_path: Path | None = None,
+) -> tuple[dict, dict]:
+    """Deterministic Excess Green (ExG = 2g - r - b) RGB vegetation segmentation.
+
+    Explicitly NOT equivalent to calibrated NIR NDVI — measures visible green canopy only.
+    """
+    import time
+    t0 = time.time()
+    rgb, valid, tr, crs, bounds_wgs, orig_wh = _read_working_rgb_geotiff(Path(tif_path), max_dim=max_dim)
+    _, H, W = rgb.shape
+    r = rgb[0].astype(np.float32)
+    g = rgb[1].astype(np.float32)
+    b = rgb[2].astype(np.float32)
+    denom = r + g + b + 1e-6
+    exg = (2.0 * g - r - b) / denom
+    # Map ExG roughly into [0, 1] confidence score for display
+    conf_map = np.clip((exg + 0.5) / 1.0, 0.0, 1.0)
+    raw_mask = (exg >= float(threshold)) & valid
+    clean_mask = ndimage.binary_opening(raw_mask, structure=np.ones((3, 3), dtype=bool))
+    clean_mask = ndimage.binary_closing(clean_mask, structure=np.ones((3, 3), dtype=bool))
+
+    if overlay_path is not None:
+        _save_mask_overlay_png(clean_mask, "vegetation", Path(overlay_path))
+
+    features, total_area = _vectorize_mask_to_geojson(
+        clean_mask, conf_map, tr, crs, "vegetation", "ExG RGB Greenness Index", min_area_sqm=float(min_area_sqm)
+    )
+    valid_area = float(np.count_nonzero(valid)) * abs(tr.a * tr.e)
+    coverage_pct = round((total_area / max(valid_area, 1e-6)) * 100.0, 2) if valid_area > 0 else 0.0
+    summary = {
+        "category": "vegetation",
+        "model_name": "ExG RGB Greenness Index (deterministic)",
+        "architecture": "Excess Green (2g - r - b) / (r + g + b)",
+        "license": "Built-in (Public domain formula)",
+        "orthomosaic": Path(tif_path).name,
+        "original_size": list(orig_wh),
+        "working_size": [int(W), int(H)],
+        "crs": str(crs),
+        "bounds_wgs84": bounds_wgs,
+        "threshold": float(threshold),
+        "detection_count": len(features),
+        "vegetation_area_sqm": total_area,
+        "total_area_sqm": total_area,
+        "vegetation_coverage_pct": coverage_pct,
+        "coverage_pct": coverage_pct,
+        "valid_area_sqm": round(valid_area, 2),
+        "mean_confidence": round(float(np.mean(conf_map[clean_mask])), 4) if np.any(clean_mask) else 0.0,
+        "duration_s": round(time.time() - t0, 2),
+        "peak_ram_mib": _peak_ram_mib(),
+        "has_overlay": overlay_path is not None,
         "limitations": (
-            "Bounding-box polygons extracted from real ONNX segmentation output probabilities. "
-            "Requires human review and depends strictly on the installed model's training domain & license."
+            "RGB-only Excess Green (ExG) visible canopy detector. "
+            "Strictly NOT equivalent to calibrated near-infrared NDVI vegetation health analysis."
         ),
     }
     return summary, {"type": "FeatureCollection", "features": features}

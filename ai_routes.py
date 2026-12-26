@@ -1,9 +1,10 @@
 """Phase 6 Blueprint: AI Intelligence (Quality/Coverage Audit, Stockpile & Change Detectors, Grounded Assistant)."""
 import json
 import uuid
+from io import BytesIO
 from pathlib import Path
 
-from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.utils import secure_filename
 
 import config
@@ -14,11 +15,14 @@ from ai_intelligence import (
     answer_project_question,
     detect_dem_change_clusters,
     detect_stockpiles_from_dem,
+    detect_vegetation_rgb_exg,
     inspect_onnx_model,
     list_installed_models,
     run_onnx_inference,
+    run_onnx_tiled_geotiff_inference,
 )
 from db import db
+from gis_io import export_feature_collection
 from security import client_ip, log_audit, safe_child_path
 
 ai_bp = Blueprint("ai_bp", __name__)
@@ -49,6 +53,7 @@ def ai_page(project_id=None):
         analyses = []
         messages = []
         dems = []
+        orthos = []
         if project_id is not None:
             selected = conn.execute("SELECT * FROM projects WHERE id=? AND owner_id=?", (project_id, uid)).fetchone()
             if selected is None:
@@ -65,6 +70,12 @@ def ai_page(project_id=None):
                 "SELECT id, asset_type, name FROM project_assets WHERE project_id=? AND asset_type IN ('dsm','dtm') ORDER BY id DESC",
                 (project_id,),
             ).fetchall()]
+            orthos = [dict(r) for r in conn.execute(
+                "SELECT id, name, width, height, gsd_cm, crs, tiles_url, bounds_json FROM project_assets WHERE project_id=? AND asset_type='orthomosaic' ORDER BY id DESC",
+                (project_id,),
+            ).fetchall()]
+            for o in orthos:
+                o["bounds"] = json.loads(o["bounds_json"]) if o.get("bounds_json") else None
             images = [dict(r) for r in conn.execute(
                 "SELECT id, image_name, original_name, storage_backend FROM project_images WHERE project_id=? ORDER BY id DESC LIMIT 50",
                 (project_id,),
@@ -76,6 +87,7 @@ def ai_page(project_id=None):
         analyses=analyses,
         messages=messages,
         dems=dems,
+        orthos=orthos,
         images=images if selected else [],
         models=list_installed_models(),
         ai_caps=ai_capabilities(),
@@ -419,6 +431,161 @@ def api_ai_detect_ml_ortho(project_id):
         )
         aid = int(cur.lastrowid)
     return jsonify({"ok": True, "analysis_id": aid, "results": summary, "geojson": fc}), 201
+
+
+@ai_bp.route("/api/projects/<int:project_id>/ai/detect/<category>", methods=["POST"])
+def api_ai_detect_category(project_id, category):
+    """Run real category-specific orthomosaic detection: building, road, or vegetation."""
+    category = (category or "").strip().lower()
+    if category not in ("building", "road", "vegetation"):
+        return jsonify({"ok": False, "message": "Category must be building, road, or vegetation."}), 400
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+
+    with db() as conn:
+        if not _owns(conn, project_id):
+            return jsonify({"ok": False, "message": "Project not found."}), 404
+        # Guard against heavy simultaneous inference while photogrammetry runs on 16 GB host
+        active_row = conn.execute(
+            "SELECT COUNT(*) FROM processing_tasks WHERE status IN ('Preparing','Running','Post-Processing')"
+        ).fetchone()
+        active_cnt = int(active_row[0]) if active_row else 0
+
+    data = request.get_json(silent=True) or {}
+    if active_cnt > 0 and not bool(data.get("force")):
+        return jsonify({
+            "ok": False,
+            "status": "busy",
+            "message": f"{active_cnt} photogrammetry task(s) are currently running. Wait for completion before running heavy AI detection on a 16 GB host.",
+        }), 409
+
+    asset_id = data.get("asset_id")
+    with db() as conn:
+        if asset_id:
+            ortho = conn.execute(
+                "SELECT * FROM project_assets WHERE id=? AND project_id=? AND asset_type='orthomosaic'",
+                (int(asset_id), project_id),
+            ).fetchone()
+        else:
+            ortho = conn.execute(
+                "SELECT * FROM project_assets WHERE project_id=? AND asset_type='orthomosaic' ORDER BY id DESC LIMIT 1",
+                (project_id,),
+            ).fetchone()
+    if ortho is None or not Path(ortho["file_path"]).is_file():
+        return jsonify({"ok": False, "message": "No georeferenced orthomosaic GeoTIFF available for this project."}), 404
+
+    model_name = str(data.get("model_name") or "").strip()
+    threshold = float(data.get("threshold", 0.12 if (category == "vegetation" and model_name == "builtin_exg") else 0.5))
+    min_area = float(data.get("min_area_sqm", 6.0))
+    max_dim = min(3072, max(512, int(data.get("max_dim", 1536))))
+    overlap_px = min(256, max(16, int(data.get("overlap_px", 64))))
+    max_tiles = min(128, max(1, int(data.get("max_tiles", 64))))
+
+    ov_dir = config.ASSETS_ROOT / f"project_{project_id}" / "ai_overlays"
+    ov_dir.mkdir(parents=True, exist_ok=True)
+    ov_tmp = ov_dir / f".ov_{uuid.uuid4().hex}.png"
+
+    try:
+        if category == "vegetation" and model_name == "builtin_exg":
+            summary, fc = detect_vegetation_rgb_exg(
+                Path(ortho["file_path"]),
+                threshold=threshold,
+                min_area_sqm=min_area,
+                max_dim=max_dim,
+                overlay_path=ov_tmp,
+            )
+        else:
+            clean_m = secure_filename(model_name)
+            if not clean_m:
+                # Pick first loadable model matching category
+                cands = [m["name"] for m in list_installed_models() if m["loadable"] and m.get("category") == category]
+                if not cands:
+                    return jsonify({
+                        "ok": False,
+                        "status": "model_unavailable",
+                        "message": f"No loadable ONNX model installed for '{category}'. Upload a license-cleared .onnx model in the Model Registry.",
+                    }), 503
+                clean_m = cands[0]
+            model_path = safe_child_path(_models_dir(), clean_m)
+            if not model_path or not model_path.is_file():
+                return jsonify({"ok": False, "message": f"Model '{clean_m}' not found."}), 404
+            summary, fc = run_onnx_tiled_geotiff_inference(
+                model_path,
+                Path(ortho["file_path"]),
+                category=category,
+                threshold=threshold,
+                min_area_sqm=min_area,
+                max_tiles=max_tiles,
+                overlap_px=overlap_px,
+                max_dim=max_dim,
+                overlay_path=ov_tmp,
+            )
+    except Exception as exc:
+        ov_tmp.unlink(missing_ok=True)
+        return jsonify({"ok": False, "message": f"{category.title()} detection failed: {exc}"}), 400
+
+    with db() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO ai_analyses (
+                project_id, analysis_type, source_asset_id, status, model_name,
+                confidence_note, limitations, results_json, geojson_output, created_by
+            )
+            VALUES (?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                project_id,
+                f"ai_{category}",
+                ortho["id"],
+                summary["model_name"],
+                f"Mean confidence {summary.get('mean_confidence', 0)} — human review required",
+                summary["limitations"],
+                json.dumps(summary),
+                json.dumps(fc),
+                _uid(),
+            ),
+        )
+        aid = int(cur.lastrowid)
+
+    final_ov = ov_dir / f"analysis_{aid}.png"
+    if ov_tmp.is_file():
+        ov_tmp.replace(final_ov)
+    log_audit(_uid(), f"ai.detect_{category}", "analysis", aid, {"model": summary["model_name"], "count": summary["detection_count"]}, client_ip())
+    return jsonify({"ok": True, "analysis_id": aid, "results": summary, "geojson": fc}), 201
+
+
+@ai_bp.route("/api/projects/<int:project_id>/ai/analyses/<int:analysis_id>/overlay.png")
+def api_ai_analysis_overlay(project_id, analysis_id):
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    with db() as conn:
+        if not _owns(conn, project_id):
+            return jsonify({"ok": False, "message": "Project not found."}), 404
+    p = config.ASSETS_ROOT / f"project_{project_id}" / "ai_overlays" / f"analysis_{analysis_id}.png"
+    if not p.is_file():
+        return jsonify({"ok": False, "message": "Overlay image not found."}), 404
+    return send_file(p, mimetype="image/png", max_age=3600)
+
+
+@ai_bp.route("/api/projects/<int:project_id>/ai/analyses/<int:analysis_id>/export/<fmt>")
+def api_ai_analysis_export(project_id, analysis_id, fmt):
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    with db() as conn:
+        if not _owns(conn, project_id):
+            return jsonify({"ok": False, "message": "Project not found."}), 404
+        row = conn.execute(
+            "SELECT analysis_type, geojson_output FROM ai_analyses WHERE id=? AND project_id=?",
+            (analysis_id, project_id),
+        ).fetchone()
+    if row is None or not row["geojson_output"]:
+        return jsonify({"ok": False, "message": "No GeoJSON detections available for this analysis."}), 404
+    fc = json.loads(row["geojson_output"])
+    try:
+        payload, mime, fname = export_feature_collection(fc, fmt, name=f"project_{project_id}_{row['analysis_type']}_{analysis_id}")
+        return send_file(BytesIO(payload), as_attachment=True, download_name=fname, mimetype=mime)
+    except ValueError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 400
 
 
 @ai_bp.route("/api/projects/<int:project_id>/ai/assistant", methods=["GET", "POST"])

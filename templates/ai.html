@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}AI Intelligence - AeroMap AI{% endblock %}
 {% block topbar_title %}AI-Powered Mapping Intelligence{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+{% endblock %}
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
   <h1>AI Intelligence</h1>
-  <select id="proj-select" style="width:240px">
+  <select id="proj-select" style="width:280px">
     <option value="">Choose a project...</option>
     {% for p in projects %}
     <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
@@ -14,12 +17,11 @@
 
 <div class="card">
   <h2>Installed AI Runtimes &amp; ONNX Model Registry</h2>
-  <div class="row" style="margin-bottom:.65rem">
+  <div class="row" style="margin-bottom:.65rem;flex-wrap:wrap">
     {% for k, ok in ai_caps.available_analyzers.items() %}
     <span class="badge {{ 'ok' if ok else 'Failed' }}">{{ k }}: {{ 'ready' if ok else 'unavailable' }}</span>
     {% endfor %}
     <span class="badge">onnxruntime: {{ 'ready' if ai_caps.onnxruntime else 'missing' }}</span>
-    <span class="badge">sklearn: {{ 'ready' if ai_caps.sklearn else 'missing' }}</span>
     <span class="badge">weights: {{ ai_caps.installed_weights|length }}</span>
   </div>
   <form id="model-upload-form" class="row" style="margin-bottom:.5rem">
@@ -29,28 +31,113 @@
   </form>
   {% if models %}
     <div class="table-wrap" style="margin-top:.5rem"><table>
-      <tr><th>Model</th><th>Format</th><th>Size</th><th>Status</th><th></th></tr>
+      <tr><th>Model</th><th>Task</th><th>Architecture</th><th>License</th><th>Size</th><th>Status</th><th></th></tr>
       {% for m in models %}
       <tr>
         <td class="mono small">{{ m.name }}</td>
-        <td>{{ m.format|upper }}</td>
-        <td>{{ m.size_mb }} MB</td>
+        <td><span class="badge">{{ m.category|default('generic') }}</span></td>
+        <td class="small">{{ m.architecture|default('ONNX') }}</td>
+        <td class="small"><strong>{{ m.license|default('-') }}</strong></td>
+        <td class="small">{{ m.size_mb }} MB</td>
         <td><span class="badge {{ 'ok' if m.loadable else 'Failed' }}">{{ 'Loadable' if m.loadable else 'Unavailable' }}</span></td>
         <td><button class="btn danger small del-model-btn" type="button" data-name="{{ m.name }}">Remove</button></td>
       </tr>
       {% endfor %}
     </table></div>
   {% else %}
-    <p class="muted small" style="margin:.35rem 0 0">ONNX Runtime is ready. Upload a trained building/road segmentation or detection <code>.onnx</code> file above (stored in <code>{{ ai_caps.models_dir }}</code>) to run real local CPU inference. No fake detections are generated.</p>
+    <p class="muted small" style="margin:.35rem 0 0">ONNX Runtime is ready. Upload a license-cleared building/road/vegetation <code>.onnx</code> file above (stored in <code>{{ ai_caps.models_dir }}</code>) to run real offline CPU inference.</p>
   {% endif %}
 </div>
 
 {% if not selected_project %}
-  <div class="card"><p class="muted" style="margin:0">Select a project above to run image quality/coverage audits, DEM stockpile &amp; change cluster detection, or ask the grounded AI Survey Assistant.</p></div>
+  <div class="card"><p class="muted" style="margin:0">Select a project above to run Building, Road &amp; Vegetation detection, image quality audits, DEM stockpile &amp; change cluster detection, or ask the grounded AI Survey Assistant.</p></div>
 {% else %}
+  <!-- 3 Independent AI Feature Detection Tools -->
+  <div class="grid cols-3" style="margin-bottom:1rem">
+    <!-- 1. Building Detection -->
+    <div class="card" style="border-top:3px solid #ef4444">
+      <h2 style="margin-bottom:.3rem">1. Building Detection</h2>
+      <p class="muted small" style="margin:0 0 .6rem">Extracts georeferenced building footprint polygons, count &amp; total area (m²).</p>
+      <label class="small">Model</label>
+      <select id="det-building-model">
+        {% for m in models if m.loadable and ('building' == m.category or 'building' in (m.categories|default([]))) %}
+          <option value="{{ m.name }}" {% if 'openearthmap' in m.name %}selected{% endif %}>{{ m.name }} ({{ m.license }})</option>
+        {% else %}
+          <option value="">No building .onnx installed</option>
+        {% endfor %}
+      </select>
+      <label class="small">Orthomosaic</label>
+      <select id="det-building-ortho">
+        {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
+      </select>
+      <label class="small">Confidence Threshold: <span id="det-building-thr-val">0.50</span></label>
+      <input type="range" id="det-building-thr" min="0.1" max="0.95" step="0.05" value="0.5" style="width:100%">
+      <button class="btn small det-run-btn" type="button" data-cat="building" style="width:100%;margin-top:.55rem;background:#dc2626" {% if not orthos %}disabled{% endif %}>Start Building Detection</button>
+      <div class="small muted" id="det-building-msg" style="margin-top:.4rem"></div>
+    </div>
+
+    <!-- 2. Road Detection -->
+    <div class="card" style="border-top:3px solid #3b82f6">
+      <h2 style="margin-bottom:.3rem">2. Road Detection</h2>
+      <p class="muted small" style="margin:0 0 .6rem">Extracts road mask polygons, road area (m²) &amp; thinned centerline length (m).</p>
+      <label class="small">Model</label>
+      <select id="det-road-model">
+        {% for m in models if m.loadable and ('road' == m.category or 'road' in (m.categories|default([]))) %}
+          <option value="{{ m.name }}" {% if 'openearthmap' in m.name %}selected{% endif %}>{{ m.name }} ({{ m.license }})</option>
+        {% else %}
+          <option value="">No road .onnx installed</option>
+        {% endfor %}
+      </select>
+      <label class="small">Orthomosaic</label>
+      <select id="det-road-ortho">
+        {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
+      </select>
+      <label class="small">Confidence Threshold: <span id="det-road-thr-val">0.50</span></label>
+      <input type="range" id="det-road-thr" min="0.1" max="0.95" step="0.05" value="0.5" style="width:100%">
+      <button class="btn small det-run-btn" type="button" data-cat="road" style="width:100%;margin-top:.55rem;background:#2563eb" {% if not orthos %}disabled{% endif %}>Start Road Detection</button>
+      <div class="small muted" id="det-road-msg" style="margin-top:.4rem"></div>
+    </div>
+
+    <!-- 3. Vegetation Detection -->
+    <div class="card" style="border-top:3px solid #22c55e">
+      <h2 style="margin-bottom:.3rem">3. Vegetation Detection</h2>
+      <p class="muted small" style="margin:0 0 .6rem">Vegetation polygons, area &amp; coverage %. <em>RGB greenness is NOT equivalent to NIR NDVI.</em></p>
+      <label class="small">Model / Method</label>
+      <select id="det-vegetation-model">
+        {% for m in models if m.loadable and ('vegetation' == m.category or 'vegetation' in (m.categories|default([]))) %}
+          <option value="{{ m.name }}">{{ m.name }} ({{ m.license }})</option>
+        {% endfor %}
+        <option value="builtin_exg">ExG RGB Greenness Index (built-in, NOT NDVI)</option>
+      </select>
+      <label class="small">Orthomosaic</label>
+      <select id="det-vegetation-ortho">
+        {% for o in orthos %}<option value="{{ o.id }}">#{{ o.id }} {{ o.name }} ({{ o.gsd_cm or '?' }} cm/px)</option>{% else %}<option value="">No orthomosaic</option>{% endfor %}
+      </select>
+      <label class="small">Threshold: <span id="det-vegetation-thr-val">0.12</span></label>
+      <input type="range" id="det-vegetation-thr" min="0.02" max="0.9" step="0.02" value="0.12" style="width:100%">
+      <button class="btn small det-run-btn" type="button" data-cat="vegetation" style="width:100%;margin-top:.55rem;background:#16a34a" {% if not orthos %}disabled{% endif %}>Start Vegetation Detection</button>
+      <div class="small muted" id="det-vegetation-msg" style="margin-top:.4rem"></div>
+    </div>
+  </div>
+
+  <!-- Interactive Offline Map Preview for AI Overlays -->
+  {% if orthos %}
+  <div class="card" style="margin-bottom:1rem">
+    <div class="row between" style="margin-bottom:.5rem">
+      <h2 style="margin:0">AI Detection Overlay Map <span class="muted small" style="font-weight:400">(Red: Buildings · Blue: Roads · Green: Vegetation)</span></h2>
+      <div class="row" style="gap:.6rem;font-size:.82rem">
+        <label style="margin:0"><input type="checkbox" class="ov-toggle" data-cat="ai_building" checked> Buildings</label>
+        <label style="margin:0"><input type="checkbox" class="ov-toggle" data-cat="ai_road" checked> Roads</label>
+        <label style="margin:0"><input type="checkbox" class="ov-toggle" data-cat="ai_vegetation" checked> Vegetation</label>
+      </div>
+    </div>
+    <div id="ai-map" style="height:380px;border-radius:6px;border:1px solid var(--line);background:#0f172a"></div>
+  </div>
+  {% endif %}
+
   <div class="grid cols-2">
     <div class="card">
-      <h2>Automated Project Analyzers</h2>
+      <h2>Additional Project Analyzers</h2>
       <div class="row" style="margin-bottom:.75rem">
         <button class="btn small" id="btn-img-audit" type="button">Run Image &amp; Coverage Audit</button>
       </div>
@@ -71,16 +158,6 @@
           <select id="ch-base" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
           <select id="ch-cmp" style="flex:1">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
           <button class="btn secondary small" id="btn-changes" type="button">Detect</button>
-        </div>
-      </div>
-      {% endif %}
-      {% if models and images %}
-      <div style="border-top:1px solid var(--line);padding-top:.75rem;margin-top:.75rem">
-        <h3>Run ONNX Model Inference</h3>
-        <div class="row">
-          <select id="ml-model" style="flex:1">{% for m in models if m.loadable %}<option value="{{ m.name }}">{{ m.name }}</option>{% endfor %}</select>
-          <select id="ml-img" style="flex:1">{% for im in images %}<option value="{{ im.id }}">{{ im.original_name or im.image_name }}</option>{% endfor %}</select>
-          <button class="btn small" id="btn-ml-run" type="button">Run</button>
         </div>
       </div>
       {% endif %}
@@ -109,17 +186,23 @@
   </div>
 
   <div class="card">
-    <h2>Analysis History &amp; Human Review ({{ analyses|length }})</h2>
+    <h2>Analysis History, Exports &amp; Human Review ({{ analyses|length }})</h2>
     {% if analyses %}
     <div class="table-wrap"><table>
-      <tr><th>ID</th><th>Type</th><th>Model / Method</th><th>Key Result</th><th>Review Status</th><th>Actions</th></tr>
+      <tr><th>ID</th><th>Type</th><th>Model / Method</th><th>Key Result</th><th>Review</th><th>Actions</th></tr>
       {% for a in analyses %}
       <tr>
         <td class="mono">#{{ a.id }}</td>
         <td class="mono small">{{ a.analysis_type }}</td>
-        <td class="small">{{ a.model_name }}<div class="muted" style="font-size:.72rem">{{ a.limitations[:90] }}...</div></td>
+        <td class="small">{{ a.model_name }}<div class="muted" style="font-size:.72rem">{{ a.limitations[:85] }}...</div></td>
         <td class="small">
-          {% if a.analysis_type == 'image_quality' %}
+          {% if a.analysis_type == 'ai_building' %}
+            <strong>{{ a.results.building_count }}</strong> building(s) · {{ a.results.total_building_area_sqm }} m² ({{ a.results.duration_s }}s)
+          {% elif a.analysis_type == 'ai_road' %}
+            {{ a.results.road_area_sqm }} m² · ~<strong>{{ a.results.road_length_m }} m</strong> centerline ({{ a.results.duration_s }}s)
+          {% elif a.analysis_type == 'ai_vegetation' %}
+            {{ a.results.vegetation_area_sqm }} m² · <strong>{{ a.results.vegetation_coverage_pct }}%</strong> cover ({{ a.results.duration_s }}s)
+          {% elif a.analysis_type == 'image_quality' %}
             Readiness: <strong>{{ a.results.readiness }}</strong> ({{ a.results.flagged_images|length }} flagged)
           {% elif a.analysis_type == 'stockpile' %}
             {{ a.results.detection_count }} mound(s) · ~{{ a.results.total_estimated_volume_m3 }} m³
@@ -131,7 +214,11 @@
         </td>
         <td><span class="badge {{ 'ok' if a.reviewed_status == 'approved' else ('Failed' if a.reviewed_status == 'rejected' else '') }}">{{ a.reviewed_status }}</span></td>
         <td>
-          <div class="row">
+          <div class="row" style="gap:.25rem;flex-wrap:wrap">
+            {% if a.analysis_type in ('ai_building','ai_road','ai_vegetation','stockpile','change_detection') %}
+              <a class="btn secondary small" href="/api/projects/{{ selected_project.id }}/ai/analyses/{{ a.id }}/export/geojson">GeoJSON</a>
+              <a class="btn secondary small" href="/api/projects/{{ selected_project.id }}/ai/analyses/{{ a.id }}/export/shp">SHP</a>
+            {% endif %}
             <button class="btn secondary small rev-btn" type="button" data-id="{{ a.id }}" data-st="approved">Approve</button>
             <button class="btn danger small rev-btn" type="button" data-id="{{ a.id }}" data-st="rejected">Reject</button>
           </div>
@@ -147,6 +234,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script>
 (() => {
   const cb = document.getElementById('chat-box');
@@ -169,22 +257,69 @@
     location.reload();
   }));
   {% if selected_project %}
-  document.getElementById('btn-ml-run')?.addEventListener('click', async () => {
-    const m = document.getElementById('ai-msg');
-    m.textContent = 'Running real ONNX inference...';
-    const r = await window.apiFetch(`/api/projects/{{ selected_project.id }}/ai/detect-ml`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        model_name: document.getElementById('ml-model').value,
-        image_id: parseInt(document.getElementById('ml-img').value, 10),
-      })
-    });
-    const d = await r.json();
-    if (d.ok) { m.textContent = 'Inference complete!'; setTimeout(() => location.reload(), 500); }
-    else m.textContent = 'Error: ' + (d.message || 'Failed');
-  });
   const PID = {{ selected_project.id }};
   const msg = document.getElementById('ai-msg');
+
+  ['building', 'road', 'vegetation'].forEach(cat => {
+    const sl = document.getElementById(`det-${cat}-thr`);
+    const vl = document.getElementById(`det-${cat}-thr-val`);
+    sl?.addEventListener('input', () => { vl.textContent = Number(sl.value).toFixed(2); });
+  });
+
+  document.querySelectorAll('.det-run-btn').forEach(btn => btn.addEventListener('click', async () => {
+    const cat = btn.dataset.cat;
+    const mEl = document.getElementById(`det-${cat}-msg`);
+    const modelName = document.getElementById(`det-${cat}-model`)?.value || '';
+    const orthoId = document.getElementById(`det-${cat}-ortho`)?.value;
+    const thr = parseFloat(document.getElementById(`det-${cat}-thr`)?.value || '0.5');
+    btn.disabled = true;
+    mEl.textContent = `Running ${cat} detection on CPU (please wait)...`;
+    try {
+      const r = await window.apiFetch(`/api/projects/${PID}/ai/detect/${cat}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ model_name: modelName, asset_id: orthoId ? parseInt(orthoId, 10) : null, threshold: thr }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        mEl.textContent = `Done in ${d.results.duration_s}s — ${d.results.detection_count} feature(s).`;
+        setTimeout(() => location.reload(), 600);
+      } else {
+        mEl.textContent = d.message || 'Detection failed.';
+        btn.disabled = false;
+      }
+    } catch (err) {
+      mEl.textContent = 'Error: ' + err.message;
+      btn.disabled = false;
+    }
+  }));
+
+  // Offline Leaflet overlay map
+  const mapEl = document.getElementById('ai-map');
+  if (mapEl) {
+    const map = L.map('ai-map', { maxZoom: 22 }).setView([41.304, -81.752], 16);
+    const ortho = {{ (orthos[0] if orthos else None)|tojson }};
+    if (ortho && ortho.tiles_url) {
+      L.tileLayer(ortho.tiles_url, { minZoom: 14, maxNativeZoom: 20, maxZoom: 22 }).addTo(map);
+    }
+    if (ortho && ortho.bounds) map.fitBounds(ortho.bounds);
+
+    const catLayers = { ai_building: L.layerGroup().addTo(map), ai_road: L.layerGroup().addTo(map), ai_vegetation: L.layerGroup().addTo(map) };
+    const latest = {};
+    const analysesData = {{ analyses|tojson }};
+    analysesData.forEach(a => {
+      if (catLayers[a.analysis_type] && !latest[a.analysis_type] && a.results && a.results.bounds_wgs84) {
+        latest[a.analysis_type] = a;
+        const ovUrl = `/api/projects/${PID}/ai/analyses/${a.id}/overlay.png`;
+        L.imageOverlay(ovUrl, a.results.bounds_wgs84, { opacity: 0.78 }).addTo(catLayers[a.analysis_type]);
+      }
+    });
+    document.querySelectorAll('.ov-toggle').forEach(chk => chk.addEventListener('change', () => {
+      const grp = catLayers[chk.dataset.cat];
+      if (!grp) return;
+      if (chk.checked) grp.addTo(map); else map.removeLayer(grp);
+    }));
+  }
+
   document.getElementById('btn-img-audit')?.addEventListener('click', async () => {
     msg.textContent = 'Running image quality & coverage audit...';
     const r = await window.apiFetch(`/api/projects/${PID}/ai/image-audit`, {method: 'POST'});

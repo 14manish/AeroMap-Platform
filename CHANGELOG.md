@@ -2,6 +2,16 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### AI Feature Detection Upgrade — `dev/platform-upgrade` (2026-12-26)
+- **3 MIT-Licensed Pretrained ONNX Models Converted & Verified (`AI_MODEL_REGISTRY.md`):**
+  - `vegetation_openearthmap_unet.onnx` (`29.61 MB`, OpenEarthMap 9-class U-Net, `max_diff = 3.81e-05`, `ORT = 0.205 s`) — primary multi-class model for **Buildings (`cls 8`)**, **Roads (`cls 4`)**, and **Vegetation (`cls 2,5,7`)**.
+  - `building_segformer_b0_spacenet.onnx` (`14.32 MB`, SpaceNet 2 Paris SegFormer-B0, `max_diff = 1.38e-07`, `ORT = 0.120 s`).
+  - `road_unet_massachusetts_256.onnx` (`118.39 MB`, Massachusetts Roads U-Net, `max_diff = 7.45e-07`, `ORT = 0.155 s`).
+- **Upgraded Tiled GeoTIFF Detection Pipeline (`ai_intelligence.py`, `ai_routes.py`, `app.py`):** Hann-window overlapping-tile probability stitching, model-specific normalization (`minmax`, `unit_01`, `imagenet`), morphological noise removal, exact `rasterio.features.shapes` WGS84 GeoJSON polygons, thinned road centerline length (`m`), deterministic `ExG` RGB vegetation option (explicitly marked *NOT NDVI*), georeferenced RGBA overlay PNGs, `GeoJSON/KML/KMZ/DXF/SHP/CSV` exports, and active-photogrammetry `409` resource guard.
+- **3-Tool AI Intelligence UI (`templates/ai.html`):** Independent Building (red), Road (blue), and Vegetation (green) detection panels with model selector, orthomosaic picker, confidence slider, offline Leaflet overlay map with layer toggles, Approve/Reject review, and GIS exports.
+- **Real Aukerman Full-Res Validation (`AI_MODEL_VALIDATION.md`):** Verified `3` buildings (`257.37 m²`, `6.67 s`), `7` road segments (`2,852.90 m²`, `880.99 m` centerline, `6.75 s`), `77,896.64 m²` vegetation (`91.74%`, `2.68 s`), vs deterministic `ExG` `72,713.65 m²` (`85.63%`, `0.45 s`; cross-method agreement **IoU `0.9327`, F1 `0.9652`**).
+- **Tests & Guides:** Added `tests/test_ai_detection.py`, `AI_MODEL_REGISTRY.md`, and `AI_DETECTION_USER_GUIDE.md`.
+
 ### `v1.0.0-internal-pilot` — Internal Pilot Deployment & Field Validation (2026-12-26)
 - **Native Full-Resolution `50 × 18 MP` Pilot (Project `#3`, Task `#3`):** Untouched `4896×3672` (`343.21 MiB`) uploaded natively via 4 MB chunks (`17.39 s`) → Resource Estimator flagged `low_memory` (`~17.6 GiB` est.) → Celery → `NodeODM 2.2.4 / ODM 3.5.6` → survived server restart → completed in **`931 s` (`15m 31s`)** with peak **`9,584 MiB` RAM + `8,192 MiB` swap (`~17.36 GiB`, within `1.4%` of estimator!)** and CPU **`1,071.85%`**. Auto-registered **9/9 assets** (`7410×6384` `5.0 cm/px` ortho, `10.0 cm/px` DSM/DTM + hillshades, `10.48 MB` `.laz`, `14.76 MB` `.obj`, `13.87 MB` PDF, `shots.geojson`), verified measurement (`3,255.33 m²`), and **6/6 exports HTTP `200`**.
 - **AI ONNX Licensing Audit (`AI_MODEL_VALIDATION.md`):** Audited live Hugging Face API candidates; no clearly MIT/Apache-2.0 native `.onnx` aerial segmentation model exists yet (documented MIT/Apache-2.0 PyTorch/Keras repos for future offline export).

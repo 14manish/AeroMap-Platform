@@ -28,4 +28,4 @@
 - [ ] Mount trusted internal LAN TLS certificate (HTTPS) in Nginx + `COOKIE_SECURE=1` at deployment
 - [ ] Optional regional MBTiles basemaps for completely air-gapped field laptops
 - [ ] Optional progressive `100` / `500` / `1,000` image tests on ≥32 GB RAM internal workstation
-- [ ] Optional user-approved repair of local `.git/refs/remotes/origin/*` cache files (`FINAL_ACCEPTANCE_REPORT.md` §4)
+- [x] **Local `.git/refs/remotes/origin/*` cache repaired** *(cleanly tracking `origin/main` & `origin/dev/platform-upgrade` with zero warnings)*

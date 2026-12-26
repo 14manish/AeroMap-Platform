@@ -10,5 +10,5 @@
 6. **Missing Photogrammetry Extras:** Raw-photo click-on-image GCP marking UI, dedicated camera calibration profile DB, image overlap heatmaps, vertical datum/geoid grid corrections (`PROJ NETWORK_ENABLED=OFF`), desktop QGIS cross-check, and `.gpkg` export (`fiona` not installed).
 7. **Internal HTTPS / TLS:** Isolated test verified `nginx/nginx-tls.conf.example` (`HTTPS 200`, `301` redirect); production deployment awaits a trusted internal Wingspann CA certificate and `COOKIE_SECURE=1`.
 8. **Single-Replica Web Telemetry & Rate Limiter:** Gunicorn is safely pinned to `--workers 1 --threads 8` so `DroneHub` telemetry stays consistent; scaling to multiple `web` replicas requires moving telemetry/rate-limiting/sessions to Valkey/Redis.
-9. **Local Git Remote-Ref Cache:** `.git/refs/remotes/origin/{main,dev/platform-upgrade}` contain 41 null bytes (remote GitHub branches verified healthy at `6d485f8`). Left untouched pending explicit user approval (`FINAL_ACCEPTANCE_REPORT.md` §4).
+9. **Local Git Remote-Ref Cache (Resolved):** Repaired 2026-12-26 with user approval via safe removal + `git fetch origin`; zero warnings remain.
 10. **Third-Party Notices Retained:** Existing notices for OpenDroneMap, NodeODM, MinIO, and Python dependencies remain intact in `THIRD_PARTY_LICENSES.md`.

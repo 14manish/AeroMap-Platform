@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import shutil
 import sqlite3
@@ -371,6 +372,26 @@ def load_project_layers(project_id: int) -> list[dict]:
 # ==========================================
 # AUTHENTICATED PRIVATE MEDIA & TILES
 # ==========================================
+_FAVICON_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    b'<rect width="32" height="32" rx="7" fill="#0ea5e9"/>'
+    b'<text x="16" y="21" text-anchor="middle" font-family="sans-serif" '
+    b'font-weight="700" font-size="14" fill="#ffffff">AM</text></svg>'
+)
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return Response(_FAVICON_SVG, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+_TRANSPARENT_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\x00\x00\x00"
+    b"\x02\x00\x01\xe2!\xbc3\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
 @app.route("/media/uploads/<int:project_id>/<filename>")
 @login_required
 def media_upload(project_id, filename):
@@ -384,6 +405,13 @@ def media_upload(project_id, filename):
         ).fetchone()
     if row is None:
         abort(404)
+    if row["storage_backend"] == "s3":
+        try:
+            data = get_storage_backend().get_bytes(_project_key(project_id, "uploads", clean))
+        except Exception:
+            abort(404)
+        mime = mimetypes.guess_type(clean)[0] or "application/octet-stream"
+        return send_file(BytesIO(data), mimetype=mime, max_age=3600)
     base = (
         config.PRIVATE_UPLOAD_ROOT / f"project_{project_id}"
         if row["storage_backend"] == "private"
@@ -404,7 +432,7 @@ def media_ortho_tile(project_id, z, x, y):
     base = config.ORTHO_ROOT / f"project_{project_id}" / "tiles"
     target = safe_child_path(base, str(z), str(x), f"{y}.png")
     if not target or not target.is_file():
-        abort(404)
+        return send_file(BytesIO(_TRANSPARENT_PNG), mimetype="image/png", max_age=3600)
     return send_file(target, mimetype="image/png", max_age=3600)
 
 
@@ -419,7 +447,7 @@ def media_task_tile(project_id, task_id, layer, z, x, y):
     base = config.TILES_ROOT / f"project_{project_id}" / f"task_{task_id}" / layer
     target = safe_child_path(base, str(z), str(x), f"{y}.png")
     if not target or not target.is_file():
-        abort(404)
+        return send_file(BytesIO(_TRANSPARENT_PNG), mimetype="image/png", max_age=3600)
     return send_file(target, mimetype="image/png", max_age=3600)
 
 

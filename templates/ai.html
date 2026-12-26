@@ -149,6 +149,8 @@
 {% block scripts %}
 <script>
 (() => {
+  const cb = document.getElementById('chat-box');
+  if (cb) cb.scrollTop = cb.scrollHeight;
   document.getElementById('proj-select').addEventListener('change', e => {
     location.href = e.target.value ? '/ai/' + e.target.value : '/ai';
   });

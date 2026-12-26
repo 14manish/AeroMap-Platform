@@ -182,8 +182,11 @@
         <div>
           <label for="node-select">Processing node</label>
           <select id="node-select" name="node_id">
+            {% set ns = namespace(picked=false) %}
             {% for n in nodes %}
-            <option value="{{ n.id }}">{{ n.name }} ({{ n.node_type }} · {{ n.status }})</option>
+            {% set is_sel = (not ns.picked and n.status == 'online') %}
+            {% if is_sel %}{% set ns.picked = true %}{% endif %}
+            <option value="{{ n.id }}" {% if is_sel %}selected{% endif %}>{{ n.name }} ({{ n.node_type }} · {{ n.status }})</option>
             {% endfor %}
           </select>
         </div>

@@ -218,7 +218,12 @@
       const sz = decoded.meta.bounds.size;
       const extent = Math.max(sz[0], sz[1], sz[2], 1.0);
       state = { ...decoded, posBuf, colBuf, extent };
-      if (decoded.meta.has_rgb && colorMode === 'elev') colorMode = 'rgb';
+      if (decoded.meta.has_rgb && colorMode === 'elev') {
+        colorMode = 'rgb';
+        document.querySelectorAll('.cmode-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.cmode === 'rgb');
+        });
+      }
       buildColorBuffer();
       dist = extent * 1.6;
       panX = 0; panY = 0;

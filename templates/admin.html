@@ -16,9 +16,9 @@
     <h2>Create User</h2>
     <form id="user-form">
       <div class="grid cols-2">
-        <div><label for="u-name">Username</label><input id="u-name" type="text" required></div>
-        <div><label for="u-email">Email</label><input id="u-email" type="email" required></div>
-        <div><label for="u-pass">Password (8+ chars)</label><input id="u-pass" type="password" minlength="8" required></div>
+        <div><label for="u-name">Username</label><input id="u-name" type="text" autocomplete="off" required></div>
+        <div><label for="u-email">Email</label><input id="u-email" type="email" autocomplete="off" required></div>
+        <div><label for="u-pass">Password (8+ chars)</label><input id="u-pass" type="password" minlength="8" autocomplete="new-password" required></div>
         <div>
           <label for="u-role">Role</label>
           <select id="u-role">

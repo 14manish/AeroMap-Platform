@@ -27,7 +27,31 @@
 - **Branded Report (`Wingspann Global Private Limited`):** HTML preview HTTP `200` (`6,488 B`), PDF HTTP `200` (`2,627 B`, `%PDF-`)
 - **Hardware Resource APIs:** `/api/system/resources` (`9.71 GiB` RAM / `8.15 GiB` free / `16.0 GiB` swap / `12` CPUs / `936.57 GiB` free disk), `/api/projects/1/estimate-resources`
 
-## 3. Chrome Interactive Visual QA Status (Honest Blocker)
-- **Status:** **Pending Chrome Remote Debugging** (`DevToolsActivePort` not found — Chrome remote debugging was not enabled on this workstation during automated execution).
-- **How to run interactively:** Enable `chrome://inspect/#remote-debugging` in Chrome and re-run visual screenshot capture against `http://127.0.0.1:8080/map-viewer/1`, `/3d-models/1`, and `/point-clouds/1`.
+## 3. Chrome Interactive Visual QA (Executed & Verified Post-Fix)
+
+- **Status:** **PASS — 7/7 bug-fix & polish re-verification items verified live in Chrome** (`http://127.0.0.1:8080`, remote debugging enabled via `chrome://inspect/#remote-debugging`).
+- **Bugs Found During Initial QA & Fixed:**
+  1. **`/3d-models/1` Draco GLB crash (`CRITICAL`)** — `odm_textured_model_geo.glb` uses `KHR_draco_mesh_compression` (accessors without `bufferView`). Fixed `odm_processor.py` to prefer uncompressed `.obj` before `.glb`, upgraded `static/js/mesh_viewer.js` to support multi-primitive uncompressed GLBs, bump wireframe threshold to `250k` triangles, display MTL/UV/texture metadata, sync export links before preview parsing, and show a clean user-friendly Draco fallback error message. Registered real Aukerman `odm_textured_model_geo.obj` (`94,808` verts / `133,441` faces / `99,655` UVs) as asset `#10`.
+  2. **`/point-clouds/1` solid-black RGB mode (`MAJOR`)** — `pointcloud_processor.py` unconditionally bit-shifted LAS `uint16` RGB values (`>> 8`), zeroing 8-bit `0–255` ODM/PDAL RGB channels to black. Fixed to shift `>> 8` only when `max_rgb > 255` (both uncompressed LAS and compressed LAZ). Synced `.cmode-btn` active button highlight on auto-switch to RGB in `static/js/pointcloud_viewer.js`.
+  3. **`/project/1` MinIO S3 thumbnail 404s (`MAJOR`)** — `app.py:media_upload()` only checked `private` / local upload folders and never fetched `storage_backend == 's3'`. Fixed to stream S3 object bytes via `get_storage_backend().get_bytes(...)` with MIME detection.
+  4. **`/map-viewer/1` & `/live` missing Leaflet `layers.png` (`MEDIUM`)** — Vendored `static/vendor/leaflet/images/layers.png` (`696 B`) and `layers-2x.png` (`1,259 B`) locally (HTTP `200`).
+  5. **`/map-viewer/1` out-of-bounds orthomosaic edge tile 404s (`LOW/MEDIUM`)** — `media_ortho_tile()` and `media_task_tile()` now return a 1×1 transparent PNG (`200 OK`, `max_age=3600`) for missing edge tiles on valid owned projects.
+  6. **Polish fixes:** Added `/favicon.ico` inline SVG (`200 image/svg+xml`), `autocomplete="new-password"` / `autocomplete="off"` on Admin Create User form, auto-scroll `#chat-box` on `/ai/1`, and defaulted `#node-select` on `/project/1` to the first `online` node.
+- **Post-Fix Chrome Re-Verification Results:**
+  - `/project/1` (`Images & GPS`): **PASS** — 3/3 S3 thumbnails HTTP `200`, 3/3 GPS markers; `Photogrammetry` defaults to `Configured NodeODM (nodeodm · online)`.
+  - `/map-viewer/1`: **PASS** — `layers.png` HTTP `200`, real `5 cm/px` ortho + `657` contours aligned, **0 console errors, 0 HTTP 404s** across 75 requests.
+  - `/3d-models/1`: **PASS** — Real OBJ `#10` renders in **Shaded**, **Wireframe**, and **Normals** WebGL modes (`94,808` verts / `133,441` tris); Draco GLB `#7` displays friendly message with 0 crashes.
+  - `/point-clouds/1`: **PASS** — True-color **RGB** aerial points render cleanly (`49,783` of `2,638,481` pts, mean RGB `[120.6, 138.1, 74.9]`).
+  - `/ai/1`: **PASS** — Grounded assistant chat auto-scrolls to bottom with cited `Sources:`.
+  - `/admin`: **PASS** — Create User form no longer autofills admin credentials.
+  - `/live`: **PASS** — `layers.png` HTTP `304`/cached `200`, **0 console errors, 0 HTTP 404s** across 35 requests.
+- **Verified Post-Fix Screenshots (local artifact paths):**
+  - Project `#1` `Images & GPS`: `steps/309/media_0.png`
+  - Map Viewer `#1` (0 404s): `steps/324/media_0.png`
+  - 3D Models `#1` OBJ Shaded / Wireframe / Normals: `steps/338/media_0.png`, `steps/342/media_0.png`, `steps/346/media_0.png`
+  - Point Clouds `#1` true-color RGB: `steps/366/media_0.png`, `steps/373/media_0.png`
+  - AI Intelligence `#1` auto-scrolled chat: `steps/383/media_0.png`
+  - *(All under `C:/Users/manish/.gemini/antigravity/brain/a377b218-265d-4bae-94c4-c125ecb7aaf2/.system_generated/`.)*
 - **Static XSS checks:** Prior unescaped `innerHTML` sinks in `live.js` and `map_workspace.js` are fixed and locked by `test_xss_sinks_removed_from_js`.
+- **Minor Observation (non-blocking):** `evaluate_script` was denied by browser MCP policy during QA; all checks used native clicks, snapshots, console logs, network inspection, and screenshots.
+- **Live post-polish check:** `/favicon.ico` (`200 image/svg+xml`, `241 B`), `layers.png` (`200`, `696 B`), `layers-2x.png` (`200`, `1,259 B`).

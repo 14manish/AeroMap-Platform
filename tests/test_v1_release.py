@@ -71,3 +71,77 @@ def test_system_resources_and_estimate_api_endpoints(tmp_path, monkeypatch):
     er = c.get(f"/api/projects/{pid}/estimate-resources")
     assert er.status_code == 200
     assert er.get_json()["estimate"]["is_estimate"] is True
+
+
+def test_discover_odm_outputs_prefers_uncompressed_obj_over_glb(tmp_path):
+    from odm_processor import discover_odm_outputs
+
+    tex = tmp_path / "odm_texturing"
+    tex.mkdir(parents=True)
+    obj = tex / "odm_textured_model_geo.obj"
+    glb = tex / "odm_textured_model_geo.glb"
+    obj.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", encoding="utf-8")
+    glb.write_bytes(b"glTF" + b"\x00" * 20)
+    found = discover_odm_outputs(tmp_path)
+    assert found["mesh"] == obj
+
+
+def test_pointcloud_las_preserves_8bit_rgb_without_zeroing(tmp_path):
+    import struct
+    import numpy as np
+    from pointcloud_processor import read_point_sample
+
+    # Build a minimal valid uncompressed LAS 1.2 format 2 file with 8-bit RGB stored in uint16 fields
+    las_path = tmp_path / "rgb8.las"
+    hdr = bytearray(227)
+    hdr[0:4] = b"LASF"
+    hdr[24], hdr[25] = 1, 2
+    struct.pack_into("<H", hdr, 94, 227)   # header_size
+    struct.pack_into("<I", hdr, 96, 227)   # offset_to_points
+    hdr[104] = 2                           # point format 2 (with RGB)
+    struct.pack_into("<H", hdr, 105, 26)   # record_length
+    struct.pack_into("<I", hdr, 107, 2)    # point_count
+    struct.pack_into("<ddd", hdr, 131, 0.01, 0.01, 0.01)
+    struct.pack_into("<ddd", hdr, 155, 0.0, 0.0, 0.0)
+    struct.pack_into("<dddddd", hdr, 179, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0)
+
+    def pt(x, y, z, r, g, b):
+        rec = bytearray(26)
+        struct.pack_into("<iii", rec, 0, x, y, z)
+        struct.pack_into("<HHH", rec, 20, r, g, b)
+        return bytes(rec)
+
+    las_path.write_bytes(bytes(hdr) + pt(0, 0, 0, 120, 180, 90) + pt(100, 100, 100, 200, 150, 255))
+    _, sample = read_point_sample(las_path, max_points=10)
+    assert sample["has_rgb"] is True
+    assert np.array_equal(sample["colors"], np.array([[120, 180, 90], [200, 150, 255]], dtype=np.uint8))
+
+    # True 16-bit RGB should still be shifted down to 8-bit
+    las16_path = tmp_path / "rgb16.las"
+    las16_path.write_bytes(bytes(hdr) + pt(0, 0, 0, 120 << 8, 180 << 8, 90 << 8) + pt(100, 100, 100, 200 << 8, 150 << 8, 255 << 8))
+    _, sample16 = read_point_sample(las16_path, max_points=10)
+    assert np.array_equal(sample16["colors"], np.array([[120, 180, 90], [200, 150, 255]], dtype=np.uint8))
+
+
+def test_out_of_bounds_tiles_return_transparent_png_200(tmp_path, monkeypatch):
+    monkeypatch.setattr(aeromap_app.config, "DATABASE", tmp_path / "tiles.db")
+    monkeypatch.setattr(aeromap_app.config, "ORTHO_ROOT", tmp_path / "ortho")
+    monkeypatch.setattr(aeromap_app.config, "TILES_ROOT", tmp_path / "tiles")
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setattr(aeromap_app.config, "DATABASE_URL", "")
+    db_mod.init_db()
+    c = aeromap_app.app.test_client()
+
+    r = c.get("/signup")
+    c.post("/signup", data={"username": "adm", "email": "adm@ws.local", "password": "Password123!", "csrf_token": _csrf(r.get_data(as_text=True))})
+    r = c.get("/login")
+    c.post("/login", data={"email": "adm@ws.local", "password": "Password123!", "csrf_token": _csrf(r.get_data(as_text=True))})
+    tok = _csrf(c.get("/dashboard").get_data(as_text=True))
+    c.post("/projects", data={"project_name": "TileProj", "csrf_token": tok})
+    with db_mod.db() as conn:
+        pid = conn.execute("SELECT id FROM projects LIMIT 1").fetchone()[0]
+
+    r1 = c.get(f"/media/ortho-tiles/{pid}/18/99999/99999.png")
+    r2 = c.get(f"/media/tiles/{pid}/1/orthomosaic/18/99999/99999.png")
+    assert r1.status_code == 200 and r1.mimetype == "image/png" and r1.data.startswith(b"\x89PNG")
+    assert r2.status_code == 200 and r2.mimetype == "image/png" and r2.data.startswith(b"\x89PNG")

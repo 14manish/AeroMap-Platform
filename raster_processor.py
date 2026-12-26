@@ -345,15 +345,26 @@ def generate_dem_tiles(
         }
         (staging / "bounds.json").write_text(json.dumps(meta), encoding="utf-8")
 
-        if output_dir.exists():
-            shutil.rmtree(output_dir, ignore_errors=True)
-        staging.rename(output_dir)
+        def _replace_dir(src: Path, dst: Path) -> None:
+            import time
+            for attempt in range(5):
+                try:
+                    if dst.exists():
+                        shutil.rmtree(dst, ignore_errors=False)
+                    src.rename(dst)
+                    return
+                except PermissionError:
+                    if attempt == 4:
+                        shutil.copytree(src, dst, dirs_exist_ok=True)
+                        shutil.rmtree(src, ignore_errors=True)
+                        return
+                    time.sleep(0.08 * (attempt + 1))
+
+        _replace_dir(staging, output_dir)
 
         if hs_staging is not None and hillshade_dir is not None:
             (hs_staging / "bounds.json").write_text(json.dumps(meta), encoding="utf-8")
-            if hillshade_dir.exists():
-                shutil.rmtree(hillshade_dir, ignore_errors=True)
-            hs_staging.rename(hillshade_dir)
+            _replace_dir(hs_staging, hillshade_dir)
 
         return meta
     except Exception:

@@ -135,9 +135,9 @@ def discover_odm_outputs(project_root: Path) -> dict[str, Path]:
             base / "entwine_pointcloud" / "ept.json",
         ],
         "mesh": [
-            base / "odm_texturing" / "odm_textured_model_geo.glb",
             base / "odm_texturing" / "odm_textured_model_geo.obj",
             base / "odm_texturing" / "odm_textured_model.obj",
+            base / "odm_texturing" / "odm_textured_model_geo.glb",
         ],
         "report": [
             base / "odm_report" / "report.pdf",

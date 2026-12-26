@@ -307,7 +307,12 @@ def read_point_sample(
             cls = np.asarray(getattr(las, "classification", np.zeros(len(xi))), dtype=np.uint8)
             if hasattr(las, "red"):
                 r16, g16, b16 = np.asarray(las.red), np.asarray(las.green), np.asarray(las.blue)
-                rgb = np.column_stack([(r16 >> 8), (g16 >> 8), (b16 >> 8)]).astype(np.uint8)
+                # Some encoders (including ODM/PDAL outputs) store 8-bit 0-255 values inside uint16 fields
+                max_rgb = int(max(r16.max(initial=0), g16.max(initial=0), b16.max(initial=0)))
+                if max_rgb > 255:
+                    rgb = np.column_stack([(r16 >> 8), (g16 >> 8), (b16 >> 8)]).astype(np.uint8)
+                else:
+                    rgb = np.column_stack([r16, g16, b16]).astype(np.uint8)
                 has_rgb = True
             else:
                 rgb = np.full((len(xi), 3), 200, dtype=np.uint8)

@@ -110,9 +110,16 @@
     const binStart = 20 + jsonLen + 8;
     const bin = buffer.slice(binStart);
 
-    const prim = gltf.meshes[0].primitives[0];
+    const exts = gltf.extensionsUsed || [];
+    if (exts.includes('KHR_draco_mesh_compression')) {
+      throw new Error('This GLB uses Draco compression, which the offline WebGL viewer cannot decode. Select or upload the uncompressed .obj/.ply/.glb mesh.');
+    }
+
     const readAccessor = idx => {
       const acc = gltf.accessors[idx];
+      if (!acc || acc.bufferView === undefined) {
+        throw new Error('GLB accessor is missing bufferView data (compressed or external buffer unsupported).');
+      }
       const bv = gltf.bufferViews[acc.bufferView];
       const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
       const compCount = acc.type === 'VEC3' ? 3 : (acc.type === 'VEC2' ? 2 : 1);
@@ -123,9 +130,46 @@
       throw new Error('Unsupported GLB component type ' + acc.componentType);
     };
 
-    const rawPos = readAccessor(prim.attributes.POSITION);
-    let rawNorm = prim.attributes.NORMAL !== undefined ? readAccessor(prim.attributes.NORMAL) : null;
-    const indices = prim.indices !== undefined ? readAccessor(prim.indices) : null;
+    const prims = [];
+    for (const mesh of (gltf.meshes || [])) {
+      for (const p of (mesh.primitives || [])) {
+        if (p.attributes && p.attributes.POSITION !== undefined) prims.push(p);
+      }
+    }
+    if (!prims.length) throw new Error('GLB contains no renderable mesh primitives.');
+
+    let totalVerts = 0, totalIdx = 0;
+    const parts = prims.map(p => {
+      const pos = readAccessor(p.attributes.POSITION);
+      const norm = p.attributes.NORMAL !== undefined ? readAccessor(p.attributes.NORMAL) : null;
+      const idx = p.indices !== undefined ? readAccessor(p.indices) : null;
+      totalVerts += pos.length / 3;
+      totalIdx += idx ? idx.length : (pos.length / 3);
+      return { pos, norm, idx };
+    });
+
+    const rawPos = new Float32Array(totalVerts * 3);
+    const rawNorm = new Float32Array(totalVerts * 3);
+    const indices = new Uint32Array(totalIdx);
+    let vOff = 0, iOff = 0, hasAnyNorm = false;
+    for (const pt of parts) {
+      rawPos.set(pt.pos, vOff * 3);
+      if (pt.norm) {
+        rawNorm.set(pt.norm, vOff * 3);
+        hasAnyNorm = true;
+      } else {
+        for (let k = 0; k < pt.pos.length; k += 3) rawNorm[vOff * 3 + k + 2] = 1;
+      }
+      if (pt.idx) {
+        for (let k = 0; k < pt.idx.length; k++) indices[iOff + k] = pt.idx[k] + vOff;
+        iOff += pt.idx.length;
+      } else {
+        const cnt = pt.pos.length / 3;
+        for (let k = 0; k < cnt; k++) indices[iOff + k] = vOff + k;
+        iOff += cnt;
+      }
+      vOff += pt.pos.length / 3;
+    }
 
     // Center & scale model for clean camera framing
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -142,11 +186,7 @@
       pos[i + 1] = rawPos[i + 1] - cy;
       pos[i + 2] = rawPos[i + 2] - cz;
     }
-    if (!rawNorm) {
-      rawNorm = new Float32Array(pos.length);
-      for (let i = 0; i < rawNorm.length; i += 3) rawNorm[i + 2] = 1;
-    }
-    return { pos, norm: rawNorm, indices, extent, verts: rawPos.length / 3, tris: indices ? indices.length / 3 : rawPos.length / 9 };
+    return { pos, norm: rawNorm, indices: hasAnyNorm || totalIdx ? indices : null, extent, verts: rawPos.length / 3, tris: indices.length / 3 };
   }
 
   function buildWireIndices(indices) {
@@ -181,7 +221,7 @@
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
       idxCount = idxArr.length;
 
-      if (m.tris <= 60000 && extUint) {
+      if (m.tris <= 250000 && extUint) {
         const wIdx = buildWireIndices(m.indices);
         wireBuf = gl.createBuffer();
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuf);
@@ -238,6 +278,9 @@
 
   async function loadAsset(assetId) {
     statusEl.textContent = 'Loading 3D mesh...';
+    document.querySelectorAll('.mesh-dl').forEach(a => {
+      a.href = `/api/projects/${CFG.projectId}/meshes/${assetId}/export/${a.dataset.fmt}`;
+    });
     try {
       const statsRes = await fetch(`/api/projects/${CFG.projectId}/meshes/${assetId}/stats`);
       const sd = await statsRes.json();
@@ -250,6 +293,9 @@
           `<div><small>Format</small><b>${(st.format || '-').toUpperCase()}</b></div>` +
           `<div><small>File Size</small><b>${((st.file_size || 0) / 1024).toFixed(1)} KB</b></div>` +
           `</div>` +
+          ((st.texture_count || st.material_count)
+            ? `<div class="muted small" style="margin-top:.35rem">Textures: ${st.texture_count || 0} · Materials: ${st.material_count || 0}</div>`
+            : (st.has_materials ? `<div class="muted small" style="margin-top:.35rem">Materials: MTL referenced${st.uv_count ? ` · ${st.uv_count.toLocaleString()} UVs` : ''}</div>` : '')) +
           (st.surface_area ? `<div class="muted small" style="margin-top:.35rem">Surface area: ${st.surface_area.toLocaleString()} units²</div>` : '') +
           `<div class="muted small mono" style="margin-top:.25rem">Size: ${st.bounds.size.join(' × ')}</div>`;
       }
@@ -263,9 +309,6 @@
       const parsed = parseGlb(buf);
       uploadMesh(parsed);
       statusEl.textContent = `Loaded ${parsed.verts.toLocaleString()} vertices, ${parsed.tris.toLocaleString()} triangles`;
-      document.querySelectorAll('.mesh-dl').forEach(a => {
-        a.href = `/api/projects/${CFG.projectId}/meshes/${assetId}/export/${a.dataset.fmt}`;
-      });
       draw();
     } catch (err) {
       statusEl.textContent = 'Error: ' + err.message;

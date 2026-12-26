@@ -25,35 +25,43 @@ Running the real Aukerman dataset caught a **major silent bug** in `nodeodm_clie
 | #3 | 30 | `18 MP` (`~215 MB`) | `skip-3dmodel=True`, urlencoded bug | **OOM at 54%** | `521.0 s` | `5.98 GiB` | `skip-3dmodel` ignored due to urlencoded bug |
 | #4 | 30 | `18 MP` (`~215 MB`) | `fast-orthophoto=True`, urlencoded bug | **OOM at 54%** | `503.2 s` | `2.36 GiB`+ | `fast-orthophoto` ignored due to urlencoded bug |
 | #5 | 50 | `1600 px` EXIF-preserved (`35.8 MB`) | Default options (pre-fix) | **COMPLETED** | `476.85 s` | `6.04 GiB` | Real ortho + 4.47M-pt cloud + 203k-vert GLB + PDF report (`dsm`/`dtm` dropped by bug) |
-| **#6** | **50** | **`1600 px` EXIF-preserved (`35.8 MB`)** | **FIXED `multipart/form-data` (all 15 opts)** | **COMPLETED** | **`238.53 s`** | **`2.70 GiB`** | **ALL 7 real outputs generated & validated!** |
+| **#6** | **50** | `1600 px` EXIF-preserved (`35.8 MB`) | Fixed `multipart/form-data` (all 15 opts) | **COMPLETED** | `238.53 s` | `2.70 GiB` | All 7 outputs validated (`8.43 cm/px` avg GSD) |
+| **#7** | **50** | **ORIGINAL `4896×3672` (18 MP, `343.21 MiB`)** | **Fixed `multipart/form-data`, `max-concurrency=4`, `9.7 GiB` RAM + `16 GiB` swap** | **COMPLETED** | **`907.95 s`** | **`9.15 GiB` RAM + `8.47 GiB` swap (`~17.6 GiB` peak)** | **ALL 7 full-res outputs validated! (`2.81 cm/px` avg GSD, zero resizing)** |
 
-> **Hardware Guidance for Wingspann:** For full-resolution `18–20 MP` raw drone surveys (50–1,000+ images), configure **≥16–32 GB RAM** on the internal Linux server (or WSL2 `.wslconfig`) and use `Large Dataset (Split-Merge)` for 500–1,000+ photo flights.
+> **Exact Hardware Sizing Finding for Wingspann:** Full-resolution `50 × 18 MP` processing with `texrecon` local seam leveling peaked at **`9,367 MiB` RAM + `8,678 MiB` swap ≈ `17.6 GiB` combined footprint** (`3.4 GB` task disk). That explains why the earlier `7.57 GiB` WSL2 cap (without swap headroom) OOM'd. For smooth zero-swap production runs, provision **≥24–32 GB RAM** for 50–100 image surveys and **≥32–64 GB RAM** + `Large Dataset (Split-Merge)` for 500–1,000+ images.
 
 ---
 
-## 3. Verified Run #6 Real Outputs (`7f` → `aad01423-db95-4465-af8a-f81cba888ee6`)
+## 3. Verified Run #7 Full-Resolution 18 MP Real Outputs (`6664f3c6-2c76-467b-a070-3f087a28aa2b`)
 
-- **Archive:** `141.44 MB` (`all.zip`)
-- **Survey Coverage:** **`46,390.20 m²` (`4.64 ha`)**, **`49 / 50`** shots reconstructed (`1` component, `26,909` observations, avg track length **`3.69`**)
-- **ODM Accuracy Stats (consumer non-RTK GPS, no GCPs):**
-  - GPS CE90: **`1.283 m`** | LE90: **`1.388 m`** | avg error: `1.126 m`
-  - 3D errors CE90: **`0.288 m`** | LE90: **`0.689 m`** | avg error: `0.351 m`
+- **Input:** `50` untouched `SONY DSC-WX220` (`4896×3672`, `343.21 MiB`, `50/50` GPS, `0` duplicates, EXIF audit `7.309 s`, upload `2.53 s`)
+- **Hardware Telemetry:** `12` CPUs, peak CPU **`1,144.6%`**, peak RAM **`9,367 MiB`**, peak Swap **`8,678 MiB`**, task disk **`3.4 GB`**, download archive **`423.89 MiB`**
+- **ODM Timing:** **`874.45 s`** (`14m 34s`) engine / **`907.95 s`** (`15m 08s`) total wall-clock
+- **Survey Coverage & Accuracy (consumer non-RTK GPS, no GCPs):**
+  - Area: **`46,358.10 m²` (`4.64 ha`)** | Average GSD: **`2.811 cm/px`**
+  - GPS CE90: **`0.746 m`** | LE90: **`1.106 m`** *(42% tighter than `1600 px` Run #6!)*
+  - 3D Errors CE90: **`0.169 m`** | LE90: **`0.368 m`** *(41% tighter than `1600 px` Run #6!)*
 
 | Output | File | Size | Real Verified Specs (AeroMap Validators) |
 |---|---|---|---|
-| **Orthomosaic** | `odm_orthophoto.tif` | `35.70 MB` | `EPSG:32617`, `4787×3800`, **`7.587 cm/px`**, `4` bands (`0.482 s` inspect) |
-| **DSM** | `dsm.tif` | `11.38 MB` | `EPSG:32617`, `3632×2883`, **`10.0 cm/px`**, `220.26–265.64 m` (mean `243.23 m`, std `8.17 m`) |
-| **DTM** | `dtm.tif` | `17.47 MB` | `EPSG:32617`, `3632×2883`, **`10.0 cm/px`**, `220.19–263.51 m` (mean `240.74 m`, std `6.84 m`) |
-| **Dense Point Cloud** | `odm_georeferenced_model.laz` | `4.90 MB` | **`1,084,566` points** → streamed `49,299` into `789,096`-byte `AMPC` binary in `0.153 s` |
-| **Textured 3D Mesh** | `odm_textured_model_geo.glb` | `7.08 MB` | glTF `2.0`, **`100,081` vertices**, **`144,557` faces**, **`15` materials/textures**, `367.2×300.3×45.8 m` (`0.001 s` inspect) |
-| **ODM Quality Report** | `report.pdf` | `12.60 MB` | Generated natively by ODM `3.5.6` |
-| **Camera Shots** | `shots.geojson` | `0.02 MB` | `49` reconstructed camera poses |
+| **Orthomosaic** | `odm_orthophoto.tif` | **`85.44 MiB`** | `EPSG:32617`, **`7410×5923`**, exact **`5.0 cm/px`** (`3.798 s` inspect) |
+| **DSM** | `dsm.tif` | **`12.32 MiB`** | `EPSG:32617`, **`3703×2961`**, exact **`10.0 cm/px`**, `223.61–274.62 m` (mean `245.05 m`, std `8.29 m`, `0.125 s`) |
+| **DTM** | `dtm.tif` | **`17.48 MiB`** | `EPSG:32617`, **`3704×2961`**, exact **`10.0 cm/px`**, `216.55–267.51 m` (mean `241.83 m`, std `6.43 m`, `0.114 s`) |
+| **Dense Point Cloud** | `odm_georeferenced_model.laz` | **`10.62 MiB`** | **`2,638,481` points** → `AMPC` stream `796,840` bytes (`0.346 s`) |
+| **Textured 3D Mesh** | `odm_textured_model_geo.glb` | **`34.94 MiB`** | glTF `2.0`, **`101,260` vertices**, **`133,441` faces**, **`28` textures** (`0.001 s`) |
+| **ODM Quality Report** | `report.pdf` | **`13.61 MiB`** | Generated natively by ODM `3.5.6` |
+| **Camera Shots** | `shots.geojson` | **`0.02 MiB`** | Reconstructed camera poses |
 
-### Downstream AeroMap GIS & AI Validators on Real Run #6 Data
-- **DSM vs DTM Height Diff (`survey_comparison.compare_dems`):** `mean_dh = 2.47 m`, `max_dh = 25.81 m` *(real trees/structures separated cleanly from bare-earth terrain)*
-- **2.0 m Contours (`terrain_analysis.generate_contours_geojson`):** **`479` real GeoJSON contour lines**
-- **Elevation Profile (`compute_elevation_profile`):** `187.11 m` horizontal / `191.19 m` terrain distance, gain **`13.48 m`**, loss **`1.12 m`**, avg slope **`6.61%`**, `31/31` valid samples (`0.464 s` total)
-- **AI DEM Mound/Stockpile Detector (`ai_intelligence.detect_stockpiles_from_dem`):** **`20`** candidate features flagged for human review
+### Downstream AeroMap GIS & AI Validators on Real Full-Res Run #7 Data
+- **2.0 m Contours (`generate_contours_geojson`):** **`657` real GeoJSON contour lines**
+- **Elevation Profile (`compute_elevation_profile`):** `191.31 m` horizontal / `200.92 m` terrain distance, gain **`21.88 m`**, loss **`0.54 m`**, avg slope **`11.15%`**, `31/31` valid samples
+- **DSM vs DTM Height Diff (`compare_dems`):** `mean_dh = 3.18 m`, `max_dh = 35.85 m`
+- **AI DEM Mound/Stockpile Detector (`detect_stockpiles_from_dem`):** **`18`** candidate features flagged for human review
+
+---
+
+## 4. Reference Run #6 (`1600 px`, Fast Validation Baseline)
+- **Archive:** `141.44 MB`, **`238.53 s`**, **`2.70 GiB`** peak RAM, `8.43 cm/px` avg GSD, `1,084,566`-pt `.laz`, `100,081`-vert `.glb`, `479` contours, GPS CE90 `1.283 m` / LE90 `1.388 m`.
 
 ---
 

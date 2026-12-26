@@ -2,6 +2,10 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 9 (Part 4) — Full-Resolution 18 MP Aukerman Validation (Run #7, 2026-12-26)
+- **Zero-Resize Real 50 × 18 MP Benchmark (`odm_data_aukerman`, `4896×3672`, `343.21 MiB`):** Completed end-to-end on `aeromap-nodeodm` (`9.71 GiB` RAM + `16 GiB` NVMe swap, `12` CPUs, `max-concurrency=4`) in **`907.95 s`** (`874.45 s` ODM) with **ALL 7 real outputs** (`423.89 MiB` archive, `3.4 GB` task disk): Orthomosaic (`85.44 MiB`, `7410×5923`, exact `5.0 cm/px`), DSM (`12.32 MiB`, `10.0 cm/px`, `223.61–274.62 m`), DTM (`17.48 MiB`, `10.0 cm/px`, `216.55–267.51 m`), Dense Point Cloud (`2,638,481` pts `.laz` → `AMPC` in `0.346 s`), Textured 3D Mesh (`101,260` verts / `133,441` faces / `28` textures `.glb`), Quality Report PDF (`13.61 MiB`), and `shots.geojson`.
+- **Measured Accuracy & Hardware Footprint:** Average GSD **`2.811 cm/px`**, GPS CE90 **`0.746 m`** / LE90 **`1.106 m`**, 3D CE90 **`0.169 m`** / LE90 **`0.368 m`**, `657` 2 m contours, DSM-vs-DTM `mean_dh=3.18 m` / `max_dh=35.85 m`, `18` AI mound candidates. Peak footprint: **`9,367 MiB` RAM + `8,678 MiB` swap (`~17.6 GiB` combined)**, peak CPU **`1,144.6%`**.
+
 ### Phase 9 (Part 3) — Real Aukerman E2E Validation & Critical NodeODM Multipart Fix (2026-12-26)
 - **Scope Update:** Revised `DEVELOPMENT_ROADMAP.md`, `TASK_TRACKER.md`, `PRODUCTION_READINESS.md`, `RELEASE_CHECKLIST.md`, and `KNOWN_LIMITATIONS.md` for **Wingspann Global Private Limited internal company deployment** (commercial licensing activation, billing, subscriptions, and SaaS packaging removed; third-party notices preserved).
 - **Critical Bug Fix (`nodeodm_client.py`):** NodeODM `2.2.4` parses `/task/new/init` with `multer().none()`, silently ignoring `application/x-www-form-urlencoded` options (`dsm`, `dtm`, `split`, `max-concurrency`, etc.). Switched `new_task_init()` to `multipart/form-data` and locked it with a strict assertion in `tests/test_phase1.py`. Added verified ODM `3.5.6` option `texturing-skip-global-seam-leveling` (`processing_config.py`, now 29 options).

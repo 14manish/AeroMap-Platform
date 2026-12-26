@@ -13,8 +13,18 @@
 - **Model Registry (`storage/models/`):** Implemented (`GET /api/ai/models`, `POST /api/ai/models/upload`, `DELETE /api/ai/models/<name>`, graph validation via `onnxruntime.InferenceSession`). **Current directory contents: EMPTY.**
 - **UI Honesty:** Deep-learning endpoints return HTTP **`503 model_unavailable`** until license-cleared `.onnx` weights are uploaded.
 
-## 2. Licensing Check on Candidate Pretrained Weights
-- Checked `geobase/building-footprint-segmentation` on Hugging Face (`onnx/model.onnx`, `~29.9 MB`): listed under license **`"other"`** (custom/proprietary terms, not clearly Apache-2.0 / MIT). **Not bundled or downloaded** into AeroMap to preserve strict licensing hygiene.
+## 2. Licensing & Format Audit of Candidate Pretrained Models (Hugging Face API, 2026-12-26)
+
+| Repository | Task | License Tag | Formats Found | AeroMap Verdict |
+|---|---|---|---|---|
+| `geobase/building-footprint-segmentation` | Building segmentation | `other` (custom) | `onnx/model.onnx` (`29.9 MB`) | **Not bundled** — license not clearly MIT/Apache-2.0 |
+| `Abhatta7/building-footprint-segmentation` | Building segmentation | *no tag* (PyTorch) | `.pth` (`best_deeplab/segformer/unet.pth`) | **No native `.onnx`** — verify license & export via `torch.onnx.export` |
+| `teohyc/Satellite-Road-Segmentation-UNet` | Road segmentation | **`mit`** | `best_road_seg_unet.pth` | **No native `.onnx`** — best MIT candidate to export offline on GPU workstation |
+| `manish2607/road_extrcation_model_BAH` | Road extraction | **`mit`** | `road_model_Deployment.pt` | **No native `.onnx`** — MIT candidate for PyTorch→ONNX export |
+| `yaraa11/road-lane-semantic-segmentation-unet-resnet50` | Road lanes (dashcam) | **`apache-2.0`** | `road_segmentation.keras` | Wrong domain (street-level) & Keras `.keras` only |
+| `metabit1000/vegetation_segmentation_models` | Vegetation segmentation | **`apache-2.0`** | `.h5` (Keras DeepLabV3) | **No native `.onnx`** — Apache-2.0 candidate for `tf2onnx` conversion |
+
+*(Because no clearly MIT/Apache-2.0 **native `.onnx`** aerial building/road/vegetation model exists publicly on Hugging Face right now, `storage/models/` stays honestly empty rather than bundling unvetted weights or generating fake detections.)*
 
 ## 3. Validated Non-Weight AI Analyzers (Tested on Real Aukerman Data)
 

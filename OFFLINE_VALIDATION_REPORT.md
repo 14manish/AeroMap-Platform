@@ -20,7 +20,8 @@
 | Satellite / Street Background Tiles | **Optional Online** | Explicitly labeled `(Optional Online)` in Layer Control; core mapping works over MBTiles or `None (Orthomosaic Only)` |
 
 ## 2. Verified Automated & Live Checks
-- All `10/10` local vendor assets (`leaflet`, `leaflet-draw`, `layers.png`, `layers-2x.png`, `/favicon.ico`, core JS) return HTTP `200`.
+- **Rendered HTML External Audit (`20/20` pages):** **`0` external `<script>` or `<link>` URLs** across `/dashboard`, `/projects`, `/project/1`, `/project/2`, `/processing`, `/map-viewer/1`, `/map-viewer/2`, `/terrain/1`, `/3d-models/1`, `/3d-models/2`, `/point-clouds/1`, `/gcp/1`, `/compare/1`, `/reports/1`, `/ai/1`, `/multispectral/1`, `/thermal/1`, `/live`, `/admin`, `/settings`.
+- **Live Local Offline Endpoint Sweep (`14/14` HTTP `200`):** `/favicon.ico` (`241 B`), `leaflet.js` (`147,552 B`), `layers.png` (`696 B`), `/api/basemaps` (`298 B`), MBTiles tile (`129,868 B`), Project `#2` ortho tile (`128,816 B`), `/api/projects/2/dems` (`1,355 B`), OBJ mesh stats (`389 B`), `AMPC` point cloud stream (`#16`, `80,268 B`), `/api/system/resources` (`379 B`), `/api/ai/capabilities` (`376 B`), `/reports/2` (`7,230 B`), `/api/gcs/v1/status` (`223 B`), plus `geojson`/`dxf`/`shp` exports.
 - `test_offline_leaflet_and_csp_no_cdn_scripts` enforces zero `unpkg.com` regressions.
 - `test_mbtiles_import_tms_xyz_translation_and_api` verifies SQLite MBTiles validation, import, XYZ→TMS translation, tile serving, missing-tile transparent PNG `200`, and deletion.
 - Live `aukerman_cc0_offline.mbtiles` (`19` tiles, `1.29 MB`) loaded cleanly in `/app/storage/basemaps/`.

@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### `v1.0.0-internal-pilot` — Internal Pilot Deployment & Field Validation (2026-12-26)
+- **Native Full-Resolution `50 × 18 MP` Pilot (Project `#3`, Task `#3`):** Untouched `4896×3672` (`343.21 MiB`) uploaded natively via 4 MB chunks (`17.39 s`) → Resource Estimator flagged `low_memory` (`~17.6 GiB` est.) → Celery → `NodeODM 2.2.4 / ODM 3.5.6` → survived server restart → completed in **`931 s` (`15m 31s`)** with peak **`9,584 MiB` RAM + `8,192 MiB` swap (`~17.36 GiB`, within `1.4%` of estimator!)** and CPU **`1,071.85%`**. Auto-registered **9/9 assets** (`7410×6384` `5.0 cm/px` ortho, `10.0 cm/px` DSM/DTM + hillshades, `10.48 MB` `.laz`, `14.76 MB` `.obj`, `13.87 MB` PDF, `shots.geojson`), verified measurement (`3,255.33 m²`), and **6/6 exports HTTP `200`**.
+- **AI ONNX Licensing Audit (`AI_MODEL_VALIDATION.md`):** Audited live Hugging Face API candidates; no clearly MIT/Apache-2.0 native `.onnx` aerial segmentation model exists yet (documented MIT/Apache-2.0 PyTorch/Keras repos for future offline export).
+- **Offline Audit (`OFFLINE_VALIDATION_REPORT.md`):** Verified **`20/20` rendered pages** with **`0` external `<script>`/`<link>` leaks** and **`14/14` local endpoints HTTP `200`**.
+- **Pilot Manuals & Reports:** Added `FIELD_VALIDATION_REPORT.md` (6 Wingspann survey profiles), `WEBODM_BENCHMARK_REPORT.md`, `USER_MANUAL.md`, `ADMIN_MANUAL.md`, and `PILOT_DEPLOYMENT_GUIDE.md`; tagged `v1.0.0-internal-pilot`. Codebase verified unchanged since **`48/48`** passing regression run (`344.02 s`).
+
 ### Phase 9 (Part 7) — V1.0 Final Engineering Closure: Native E2E, MBTiles, Tiled ONNX, TLS & 48/48 Suite (2026-12-26)
 - **Native App E2E Validation (Project `#2`, Task `#2`):** Ran `50 × 1600px` Aukerman (`CC0-1.0`) 100% natively (`Login → Create Project → Chunked Upload → Estimate API → Celery → NodeODM 2.2.4 / ODM 3.5.6 → Auto Retrieval & Registration`). Completed in **`587.47 s`** with **9/9 auto-registered assets** (all 7 outputs + 2 hillshades, auto-selecting uncompressed `31.60 MB` `.obj`), server-verified WGS84 measurement (`3,255.33 m²`), and **6/6 export formats HTTP `200`** (`geojson`, `kml`, `kmz`, `dxf`, `shp`, `csv`).
 - **Critical Production Bugs Fixed:**

@@ -78,7 +78,7 @@ def _normalize_fc(data: dict) -> dict:
 
 # ============================================================ Exports
 def export_geojson_bytes(fc: dict) -> bytes:
-    return json.dumps(_normalize_fc(fc), indent=2).encode("utf-8")
+    return json.dumps(_normalize_fc(fc), indent=2, default=str).encode("utf-8")
 
 
 def export_kml_bytes(fc: dict, document_name: str = "AeroMap AI Export") -> bytes:

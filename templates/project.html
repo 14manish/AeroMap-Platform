@@ -193,6 +193,12 @@
       </div>
       <p class="muted small" id="preset-desc" style="margin:.45rem 0 .8rem"></p>
 
+      <div class="notice small" id="resource-est-box" style="margin:0 0 .85rem">
+        <strong>Resource Estimate (calibrated):</strong> <span id="est-summary">Loading dataset analysis...</span>
+        <button class="btn secondary small hidden" type="button" id="apply-rec-preset" style="margin-left:.6rem">Apply Recommended</button>
+        <div id="est-warnings" style="color:var(--danger);margin-top:.3rem"></div>
+      </div>
+
       <details style="margin-bottom:.9rem">
         <summary style="cursor:pointer;font-weight:600">Advanced Validated ODM Options</summary>
         <div class="grid cols-3" id="adv-options" style="margin-top:.7rem"></div>
@@ -473,6 +479,39 @@
   }
   presetSelect.addEventListener('change', () => renderAdvancedOptions(presetSelect.value));
   renderAdvancedOptions(presetSelect.value);
+
+  // ---- Benchmark-Calibrated Resource Estimator
+  const estSum = document.getElementById('est-summary');
+  const estWarn = document.getElementById('est-warnings');
+  const applyRecBtn = document.getElementById('apply-rec-preset');
+  let recPresetKey = null;
+  if (estSum) {
+    fetch('/api/projects/' + PROJECT_ID + '/estimate-resources').then(r => r.json()).then(d => {
+      if (!d.ok || !d.estimate) return;
+      const e = d.estimate;
+      const ds = d.dataset || {};
+      recPresetKey = e.recommended_preset;
+      if (!ds.image_count) {
+        estSum.textContent = 'Upload at least 2 images to estimate memory, disk & duration.';
+        return;
+      }
+      estSum.textContent =
+        `${ds.unique_count || ds.image_count} imgs (${ds.avg_megapixels || '?'} MP avg, ${ds.total_mib || 0} MiB) → ` +
+        `est. peak ~${e.estimated_peak_virtual_gib} GiB RAM+swap, ~${e.estimated_disk_gib} GiB disk, ~${e.estimated_duration_min} min ` +
+        `(recommended: ${e.recommended_preset}, concurrency ${e.recommended_concurrency}). Original images are preserved.`;
+      if (e.warnings && e.warnings.length) estWarn.textContent = e.warnings.join(' | ');
+      if (recPresetKey && presetSelect && presetSelect.value !== recPresetKey) {
+        applyRecBtn.classList.remove('hidden');
+      }
+    }).catch(() => { estSum.textContent = 'Estimator unavailable.'; });
+    applyRecBtn?.addEventListener('click', () => {
+      if (recPresetKey && presetSelect) {
+        presetSelect.value = recPresetKey;
+        renderAdvancedOptions(recPresetKey);
+        applyRecBtn.classList.add('hidden');
+      }
+    });
+  }
 
   document.getElementById('odm-form').addEventListener('submit', () => {
     const obj = {};

@@ -2,6 +2,19 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 9 (Part 7) — V1.0 Final Engineering Closure: Native E2E, MBTiles, Tiled ONNX, TLS & 48/48 Suite (2026-12-26)
+- **Native App E2E Validation (Project `#2`, Task `#2`):** Ran `50 × 1600px` Aukerman (`CC0-1.0`) 100% natively (`Login → Create Project → Chunked Upload → Estimate API → Celery → NodeODM 2.2.4 / ODM 3.5.6 → Auto Retrieval & Registration`). Completed in **`587.47 s`** with **9/9 auto-registered assets** (all 7 outputs + 2 hillshades, auto-selecting uncompressed `31.60 MB` `.obj`), server-verified WGS84 measurement (`3,255.33 m²`), and **6/6 export formats HTTP `200`** (`geojson`, `kml`, `kmz`, `dxf`, `shp`, `csv`).
+- **Critical Production Bugs Fixed:**
+  - `task_queue.py:resolve_project_image_paths()`, `ai_routes.py:api_ai_detect_ml()`, `app.py:delete_project_image()` — fixed missing `storage_backend == "s3"` handling that blocked starting ODM tasks or running ML/deleting S3 images. Added OOM exit-137 recovery guidance (`_format_processing_error`).
+  - `gis_io.py` & `gis_routes.py` — fixed PostgreSQL `datetime` JSON serialization `HTTP 500` on measurement GeoJSON exports; removed duplicate MBTiles route blocks (`162` clean routes).
+  - `nginx/nginx.conf` & `nginx/nginx-tls.conf.example` — added dynamic Docker DNS `resolver 127.0.0.11 valid=10s ipv6=off;` so `web` recreates don't leave stale upstream IPs.
+- **Offline MBTiles Basemaps (`mbtiles_manager.py`, `gis_routes.py`, `map_viewer.html`, `map_workspace.js`):** Pure-stdlib SQLite MBTiles import/validate/delete/serve (XYZ→TMS Y translation), `None (Orthomosaic Only)` base layer, and UI switcher. Verified live with 19-tile CC0-1.0 `aukerman_cc0_offline.mbtiles` (`30/30` HTTP `200` in Chrome).
+- **Tiled Orthomosaic ONNX Pipeline (`ai_intelligence.py`, `ai_routes.py`):** Added `run_onnx_tiled_geotiff_inference()` + `POST /api/projects/<pid>/ai/detect-ml-ortho` (windowed `rasterio` tiles, sigmoid normalization, WGS84 GeoJSON polygons, confidence scores). Returns honest `503 model_unavailable` until license-cleared `.onnx` weights are uploaded.
+- **Point Cloud Intensity (`pointcloud_processor.py`, `pointcloud_viewer.js`, `pointcloud_viewer.html`):** Added LAS/LAZ intensity channel reading, backward-compatible `AMPC` trailing `uint8` buffer, and `Intensity` coloring button; synced initial `RGB` button highlight.
+- **Hardware Resource UI (`dashboard.html`, `project.html`):** Wired live `/api/system/resources` cards and `/api/projects/<pid>/estimate-resources` + `Apply Recommended` button.
+- **Isolated Internal HTTPS/TLS Validation:** Verified `nginx/nginx-tls.conf.example` (`nginx -t` ok, `HTTPS 200`, `nosniff`, `HTTP->HTTPS 301` redirect) on ephemeral container `aeromap-tls-test`, then cleaned up cleanly.
+- **Tests & Docs (`tests/test_v1_release.py`, `FINAL_ACCEPTANCE_REPORT.md`):** Added MBTiles, S3 path resolution, OOM formatting, and LAS intensity regression tests. Complete single-pass suite: **`48 passed, 1 warning in 344.02s`**.
+
 ### Phase 9 (Part 6) — Interactive Chrome Browser QA Fixes & 46/46 Regression Run (2026-12-26)
 - **3D Models (`odm_processor.py`, `static/js/mesh_viewer.js`):** Preferred uncompressed `.obj` over Draco-compressed `.glb` during ODM output discovery; added Draco detection with clean user-facing error message, multi-primitive uncompressed GLB support, `250k`-triangle wireframe support, MTL/UV/texture metadata display, and early export link sync. Registered real Aukerman `odm_textured_model_geo.obj` (`94,808` verts / `133,441` faces) on Project `#1` and verified Shaded, Wireframe, and Normals WebGL modes live in Chrome.
 - **Point Clouds (`pointcloud_processor.py`, `static/js/pointcloud_viewer.js`):** Fixed unconditional `>> 8` bit-shift that zeroed 8-bit `0–255` ODM/PDAL RGB channels in LAS/LAZ `uint16` fields to solid black; synced active `RGB` button highlight on auto-switch. Verified true-color aerial RGB rendering live in Chrome.

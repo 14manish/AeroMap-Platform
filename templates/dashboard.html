@@ -124,4 +124,37 @@
   <p class="muted small">No processing tasks have been run yet.</p>
   {% endif %}
 </div>
+
+<div class="card">
+  <div class="row between" style="margin-bottom:.6rem">
+    <h2 style="margin:0">Server Hardware Resources <span class="muted small" style="font-weight:400">(live measured)</span></h2>
+    <span class="small muted" id="hw-source">Loading...</span>
+  </div>
+  <div class="grid cols-4" id="hw-grid">
+    <div class="card stat" style="margin:0"><div class="label">RAM Free / Total</div><b id="hw-ram">-</b><div class="sub" id="hw-cgroup"></div></div>
+    <div class="card stat" style="margin:0"><div class="label">Swap Used / Total</div><b id="hw-swap">-</b><div class="sub" id="hw-swap-warn"></div></div>
+    <div class="card stat" style="margin:0"><div class="label">CPU / Active Jobs</div><b id="hw-cpu">-</b><div class="sub" id="hw-gpu"></div></div>
+    <div class="card stat" style="margin:0"><div class="label">Disk Free / Total</div><b id="hw-disk">-</b><div class="sub" id="hw-load"></div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  fetch('/api/system/resources').then(r => r.json()).then(d => {
+    if (!d.ok) return;
+    const x = d.resources;
+    document.getElementById('hw-source').textContent = x.source || 'measured';
+    document.getElementById('hw-ram').textContent = (x.ram_available_gib ?? '-') + ' / ' + (x.ram_total_gib ?? '-') + ' GiB';
+    document.getElementById('hw-cgroup').textContent = x.cgroup_limit_gib ? 'cgroup cap: ' + x.cgroup_limit_gib + ' GiB' : 'container /proc/meminfo';
+    document.getElementById('hw-swap').textContent = (x.swap_used_gib ?? '-') + ' / ' + (x.swap_total_gib ?? '-') + ' GiB';
+    document.getElementById('hw-swap-warn').textContent = x.swap_warning ? 'Heavy swap usage!' : 'Normal swap';
+    document.getElementById('hw-cpu').textContent = x.cpu_logical + ' CPUs · ' + x.active_processing_tasks + ' active';
+    document.getElementById('hw-gpu').textContent = x.gpu ? x.gpu.summary : 'CPU mode';
+    document.getElementById('hw-disk').textContent = (x.disk_free_gib ?? '-') + ' / ' + (x.disk_total_gib ?? '-') + ' GiB';
+    document.getElementById('hw-load').textContent = x.load_avg ? 'load ' + x.load_avg.join(', ') : '';
+  }).catch(() => {});
+})();
+</script>
 {% endblock %}

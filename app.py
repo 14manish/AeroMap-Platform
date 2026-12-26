@@ -103,6 +103,8 @@ _MUTATING_ENDPOINT_PERMS = {
     "gis.api_gis_layers": "gis.edit",
     "gis.api_gis_layer_delete": "gis.edit",
     "gis.api_terrain_contours": "gis.edit",
+    "gis.api_basemaps_import": "nodes.manage",
+    "gis.api_basemaps_delete": "nodes.manage",
     "survey_bp.api_gcp": "gcp.manage",
     "survey_bp.api_gcp_item": "gcp.manage",
     "survey_bp.api_gcp_import": "gcp.manage",
@@ -115,6 +117,7 @@ _MUTATING_ENDPOINT_PERMS = {
     "ai_bp.api_ai_detect_stockpiles": "gis.edit",
     "ai_bp.api_ai_detect_changes": "gis.edit",
     "ai_bp.api_ai_detect_ml": "gis.edit",
+    "ai_bp.api_ai_detect_ml_ortho": "gis.edit",
     "ai_bp.api_ai_models_upload": "nodes.manage",
     "ai_bp.api_ai_models_delete": "nodes.manage",
     "phase7_bp.api_spectral": "gis.edit",
@@ -1176,9 +1179,14 @@ def delete_project_image(project_id, filename):
             (project_id, clean),
         )
     if row:
+        if row["storage_backend"] == "s3":
+            try:
+                get_storage_backend().delete(_project_key(project_id, "uploads", clean))
+            except Exception:
+                pass
         base = (
             config.PRIVATE_UPLOAD_ROOT / f"project_{project_id}"
-            if row["storage_backend"] == "private"
+            if row["storage_backend"] in ("private", "s3")
             else config.UPLOAD_FOLDER / f"project_{project_id}"
         )
         p = safe_child_path(base, clean)

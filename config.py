@@ -23,6 +23,7 @@ CHUNK_UPLOAD_ROOT = STORAGE_ROOT / "chunks"
 ASSETS_ROOT = STORAGE_ROOT / "assets"
 TILES_ROOT = STORAGE_ROOT / "tiles"
 MODELS_ROOT = STORAGE_ROOT / "models"
+BASEMAPS_ROOT = STORAGE_ROOT / "basemaps"
 
 
 def _load_secret_key():
@@ -90,5 +91,6 @@ def ensure_runtime_dirs():
         ASSETS_ROOT,
         TILES_ROOT,
         MODELS_ROOT,
+        BASEMAPS_ROOT,
     ):
         folder.mkdir(parents=True, exist_ok=True)

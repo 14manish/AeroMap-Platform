@@ -55,3 +55,12 @@
 - **Static XSS checks:** Prior unescaped `innerHTML` sinks in `live.js` and `map_workspace.js` are fixed and locked by `test_xss_sinks_removed_from_js`.
 - **Minor Observation (non-blocking):** `evaluate_script` was denied by browser MCP policy during QA; all checks used native clicks, snapshots, console logs, network inspection, and screenshots.
 - **Live post-polish check:** `/favicon.ico` (`200 image/svg+xml`, `241 B`), `layers.png` (`200`, `696 B`), `layers-2x.png` (`200`, `1,259 B`).
+
+## 4. V1.0 Final Engineering Closure — Chrome QA Sweep (Projects `#1` & `#2`)
+- `/dashboard`: **PASS** — live `Server Hardware Resources` card (`RAM 7.8/9.71 GiB`, `Swap 1.22/16 GiB`, `12 CPUs · 1 active`, `Disk 934.77/1006.85 GiB`). Screenshot: `steps/447/media_0.png`.
+- `/project/2` (`Photogrammetry`): **PASS** — calibrated `Resource Estimate` (`50 imgs, 1.92 MP avg, 34.1 MiB → ~4.94 GiB peak, ~0.51 GiB disk, ~5.6 min, recommended: standard`). Screenshot: `steps/460/media_0.png`.
+- `/map-viewer/1`: **PASS** — `Offline: Aukerman CC0 Offline (z14-z18)` active (`30/30` MBTiles HTTP `200`), `None (Orthomosaic Only)` option present, **0 console errors, 0 HTTP 404s**. Screenshot: `steps/475/media_0.png`.
+- `/point-clouds/1`: **PASS** — initial active button highlight synced to `RGB`; `Intensity` button clickable with **0 JS errors**. Screenshots: `steps/484/media_0.png`, `steps/490/media_0.png`.
+- `/3d-models/1`: **PASS** — export links update `#10` → `#7` on dropdown switch + friendly Draco fallback message.
+- `/map-viewer/2`: **PASS** — Project `#2` auto-registered orthomosaic (`30/30` tiles HTTP `200`) + `Native E2E Test Polygon ✓` (`3,255.3 m²`). **0 console errors, 0 HTTP 404s**.
+- `/3d-models/2`: **PASS** — Project `#2` auto-registered uncompressed `.obj` mesh `#17` (`189,664` verts / `275,149` tris / `197,350` UVs) rendered crisply in WebGL. **0 JS errors, 0 HTTP 404s**. Screenshot: `steps/543/media_0.png`.

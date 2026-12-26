@@ -119,6 +119,9 @@
         c = [state.rgb[i * 3] / 255, state.rgb[i * 3 + 1] / 255, state.rgb[i * 3 + 2] / 255];
       } else if (colorMode === 'class') {
         c = CLASS_COLORS[state.cls[i]] || [0.7, 0.7, 0.7];
+      } else if (colorMode === 'intensity' && state.intensity) {
+        const v = state.intensity[i] / 255;
+        c = [v, v, v];
       } else {
         c = rampElev((state.pos[i * 3 + 2] - minZ) / span);
       }
@@ -140,7 +143,11 @@
     const rgb = new Uint8Array(buf, offRgb, meta.count * 3);
     const offCls = offRgb + meta.count * 3;
     const cls = new Uint8Array(buf, offCls, meta.count);
-    return { meta, pos, rgb, cls, count: meta.count };
+    const offInt = offCls + meta.count;
+    const intensity = (meta.has_intensity && buf.byteLength >= offInt + meta.count)
+      ? new Uint8Array(buf, offInt, meta.count)
+      : null;
+    return { meta, pos, rgb, cls, intensity, count: meta.count };
   }
 
   function resize() {

@@ -322,10 +322,17 @@ def api_ai_detect_ml(project_id):
         return jsonify({"ok": False, "message": "Upload at least one image before running ML inference."}), 400
     img_base = (
         config.PRIVATE_UPLOAD_ROOT / f"project_{project_id}"
-        if img_row["storage_backend"] == "private"
+        if img_row["storage_backend"] in ("private", "s3")
         else config.UPLOAD_FOLDER / f"project_{project_id}"
     )
     img_path = img_base / img_row["image_name"]
+    if not img_path.is_file() and img_row["storage_backend"] == "s3":
+        try:
+            from storage_backend import _project_key, get_storage_backend
+            img_path.parent.mkdir(parents=True, exist_ok=True)
+            img_path.write_bytes(get_storage_backend().get_bytes(_project_key(project_id, "uploads", img_row["image_name"])))
+        except Exception:
+            pass
     try:
         res = run_onnx_inference(model_path, img_path)
     except Exception as exc:
@@ -344,6 +351,74 @@ def api_ai_detect_ml(project_id):
         )
         aid = int(cur.lastrowid)
     return jsonify({"ok": True, "analysis_id": aid, "results": res}), 201
+
+
+@ai_bp.route("/api/projects/<int:project_id>/ai/detect-ml-ortho", methods=["POST"])
+def api_ai_detect_ml_ortho(project_id):
+    """Run real tile-based ONNX inference across a project's georeferenced orthomosaic GeoTIFF."""
+    if _uid() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    with db() as conn:
+        if not _owns(conn, project_id):
+            return jsonify({"ok": False, "message": "Project not found."}), 404
+    caps = ai_capabilities()
+    if not caps["available_analyzers"]["ml_object_detection"]:
+        return jsonify({
+            "ok": False,
+            "status": "model_unavailable",
+            "message": (
+                "No trained ONNX segmentation model weights installed in storage/models/. "
+                "Upload a license-cleared .onnx model via /ai to run tiled orthomosaic detection."
+            ),
+            "capabilities": caps,
+        }), 503
+
+    data = request.get_json(silent=True) or {}
+    model_name = secure_filename(str(data.get("model_name") or ""))
+    if not model_name:
+        onnx_models = [m["name"] for m in list_installed_models() if m["format"] == "onnx" and m["loadable"]]
+        if not onnx_models:
+            return jsonify({"ok": False, "status": "model_unavailable", "message": "No loadable .onnx model found."}), 503
+        model_name = onnx_models[0]
+    model_path = safe_child_path(_models_dir(), model_name)
+    if not model_path or not model_path.is_file():
+        return jsonify({"ok": False, "message": f"Model '{model_name}' not found."}), 404
+
+    with db() as conn:
+        ortho = conn.execute(
+            "SELECT * FROM project_assets WHERE project_id=? AND asset_type='orthomosaic' ORDER BY id DESC LIMIT 1",
+            (project_id,),
+        ).fetchone()
+    if ortho is None or not Path(ortho["file_path"]).is_file():
+        return jsonify({"ok": False, "message": "No georeferenced orthomosaic GeoTIFF available for this project."}), 404
+
+    from ai_intelligence import run_onnx_tiled_geotiff_inference
+    try:
+        summary, fc = run_onnx_tiled_geotiff_inference(
+            model_path,
+            Path(ortho["file_path"]),
+            threshold=float(data.get("threshold", 0.5)),
+            min_area_sqm=float(data.get("min_area_sqm", 4.0)),
+            max_tiles=min(256, max(1, int(data.get("max_tiles", 64)))),
+        )
+    except Exception as exc:
+        return jsonify({"ok": False, "message": f"Tiled ONNX inference failed: {exc}"}), 400
+
+    with db() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO ai_analyses (
+                project_id, analysis_type, source_asset_id, status, model_name,
+                confidence_note, limitations, results_json, geojson_output, created_by
+            )
+            VALUES (?, 'ml_ortho_segmentation', ?, 'completed', ?,
+                    'Real tiled ONNX Runtime inference — human review required',
+                    ?, ?, ?, ?)
+            """,
+            (project_id, ortho["id"], model_name, summary["limitations"], json.dumps(summary), json.dumps(fc), _uid()),
+        )
+        aid = int(cur.lastrowid)
+    return jsonify({"ok": True, "analysis_id": aid, "results": summary, "geojson": fc}), 201
 
 
 @ai_bp.route("/api/projects/<int:project_id>/ai/assistant", methods=["GET", "POST"])

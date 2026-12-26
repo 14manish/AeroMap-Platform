@@ -75,6 +75,15 @@
         </form>
         <div id="gis-layers-list" style="margin-top:.45rem"></div>
       </div>
+
+      <div class="gis-section">
+        <h3>Offline Basemaps (.mbtiles)</h3>
+        <form id="mbtiles-import-form">
+          <input type="file" name="mbtiles" accept=".mbtiles" required style="font-size:.75rem">
+          <button class="btn secondary small" type="submit" style="margin-top:.35rem;width:100%">Import MBTiles Basemap</button>
+        </form>
+        <div id="basemaps-list" class="muted small" style="margin-top:.35rem">No offline MBTiles loaded.</div>
+      </div>
       {% else %}
         <p class="muted small">Select a project to load its raster layers, GIS vectors, and survey tools.</p>
       {% endif %}

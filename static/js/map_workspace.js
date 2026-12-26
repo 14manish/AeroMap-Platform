@@ -11,10 +11,13 @@
   }
 
   const map = L.map('map', { maxZoom: 22 }).setView([22.5, 80], 5);
+  const noneBase = L.tileLayer(BLANK, { maxZoom: 22, attribution: 'Orthomosaic / Local Layers Only' });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri' }).addTo(map);
+    { maxZoom: 22, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri (Optional Online)' });
   const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+    { maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors (Optional Online)' });
+  const baseLayers = { 'None (Orthomosaic Only)': noneBase, 'Satellite (Online)': sat, 'Streets (Online)': streets };
+  sat.addTo(map);
 
   const overlays = {};
   const rasterTileLayers = [];
@@ -42,8 +45,62 @@
     rasterTileLayers[0].addTo(map);
     if (projectBounds) map.fitBounds(projectBounds);
   }
-  L.control.layers({ Satellite: sat, Streets: streets }, overlays).addTo(map);
+  const layersCtrl = L.control.layers(baseLayers, overlays).addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
+
+  // Load locally installed offline MBTiles basemaps without external network access
+  async function loadOfflineBasemaps() {
+    const listEl = $('basemaps-list');
+    try {
+      const r = await fetch('/api/basemaps');
+      const d = await r.json();
+      if (!d.ok) return;
+      const items = (d.basemaps || []).filter(b => !b.error);
+      if (!items.length) {
+        if (listEl) listEl.textContent = 'Orthomosaic-only mode available (no MBTiles installed).';
+        return;
+      }
+      if (listEl) listEl.innerHTML = '';
+      items.forEach(b => {
+        const tl = L.tileLayer(`/media/basemaps/${encodeURIComponent(b.filename)}/{z}/{x}/{y}.${b.format || 'png'}`, {
+          minZoom: b.minzoom || 0,
+          maxNativeZoom: b.maxzoom || 20,
+          maxZoom: 22,
+          attribution: b.attribution || 'Offline MBTiles',
+          errorTileUrl: BLANK,
+        });
+        layersCtrl.addBaseLayer(tl, `Offline: ${b.name}`);
+        if (listEl) {
+          const row = document.createElement('div');
+          row.className = 'row between';
+          row.style.margin = '.2rem 0';
+          const lbl = document.createElement('span');
+          lbl.textContent = `${b.name} (${b.tile_count} tiles)`;
+          const btn = document.createElement('button');
+          btn.type = 'button'; btn.className = 'btn secondary small'; btn.textContent = 'Use';
+          btn.addEventListener('click', () => {
+            Object.values(baseLayers).forEach(x => map.removeLayer(x));
+            map.removeLayer(sat); map.removeLayer(streets); map.removeLayer(noneBase);
+            tl.addTo(map);
+            if (b.bounds && !projectBounds) map.fitBounds(b.bounds);
+          });
+          row.append(lbl, btn);
+          listEl.appendChild(row);
+        }
+      });
+    } catch (e) {}
+  }
+  loadOfflineBasemaps();
+  const mbForm = $('mbtiles-import-form');
+  if (mbForm) {
+    mbForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const r = await window.apiFetch('/api/basemaps/import', { method: 'POST', body: new FormData(mbForm) });
+      const d = await r.json();
+      if (d.ok) { mbForm.reset(); loadOfflineBasemaps(); }
+      else alert(d.message || 'MBTiles import failed');
+    });
+  }
 
   if (CFG.projectId === null) return;
 

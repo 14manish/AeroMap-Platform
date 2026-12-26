@@ -146,6 +146,143 @@ def run_onnx_inference(model_path: Path, image_path: Path) -> dict:
     }
 
 
+def run_onnx_tiled_geotiff_inference(
+    model_path: Path,
+    tif_path: Path,
+    threshold: float = 0.5,
+    min_area_sqm: float = 4.0,
+    max_tiles: int = 64,
+    overlap_px: int = 32,
+) -> tuple[dict, dict]:
+    """Execute windowed tile-based ONNX inference on a georeferenced GeoTIFF orthomosaic.
+
+    Converts positive probability mask pixels above `threshold` into real WGS84 GeoJSON
+    polygons with per-polygon mean/max confidence scores (no dummy detections).
+    """
+    if not _has("onnxruntime"):
+        raise RuntimeError("onnxruntime is not installed.")
+    if not _has("rasterio"):
+        raise RuntimeError("rasterio is required for georeferenced orthomosaic tile inference.")
+    import onnxruntime as ort
+    import rasterio
+    from rasterio.windows import Window
+    from shapely.geometry import Polygon, mapping
+    from shapely.ops import transform as shp_transform
+
+    model_path = Path(model_path)
+    tif_path = Path(tif_path)
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Model file not found: {model_path.name}")
+    if not tif_path.is_file():
+        raise FileNotFoundError(f"Orthomosaic not found: {tif_path.name}")
+
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    inp = sess.get_inputs()[0]
+    shape = inp.shape
+    if len(shape) != 4:
+        raise ValueError(f"Expected 4D ONNX image tensor input; got {shape}.")
+    if shape[1] in (1, 3):
+        layout, c_exp = "NCHW", int(shape[1])
+        h_exp = int(shape[2]) if isinstance(shape[2], int) and shape[2] > 0 else 512
+        w_exp = int(shape[3]) if isinstance(shape[3], int) and shape[3] > 0 else 512
+    else:
+        layout, c_exp = "NHWC", int(shape[3]) if shape[3] in (1, 3) else 3
+        h_exp = int(shape[1]) if isinstance(shape[1], int) and shape[1] > 0 else 512
+        w_exp = int(shape[2]) if isinstance(shape[2], int) and shape[2] > 0 else 512
+
+    out_name = sess.get_outputs()[0].name
+    features = []
+    tiles_processed = 0
+    step_y = max(64, h_exp - overlap_px)
+    step_x = max(64, w_exp - overlap_px)
+
+    with rasterio.open(tif_path) as ds:
+        if ds.crs is None:
+            raise ValueError("Orthomosaic has no CRS; georeferenced detection requires a valid CRS.")
+        to_wgs = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True)
+        px_area = abs(ds.transform.a * ds.transform.e)
+        for y0 in range(0, ds.height, step_y):
+            for x0 in range(0, ds.width, step_x):
+                if tiles_processed >= max_tiles:
+                    break
+                win_w = min(w_exp, ds.width - x0)
+                win_h = min(h_exp, ds.height - y0)
+                if win_w < 16 or win_h < 16:
+                    continue
+                win = Window(x0, y0, win_w, win_h)
+                bands = [1] if c_exp == 1 else list(range(1, min(3, ds.count) + 1))
+                data = ds.read(bands, window=win)
+                if data.size == 0 or np.all(data == 0):
+                    continue
+                # Pad partial edge tiles to model size
+                pad_arr = np.zeros((c_exp, h_exp, w_exp), dtype=np.float32)
+                if data.dtype == np.uint8:
+                    norm = data.astype(np.float32) / 255.0
+                else:
+                    mx = float(np.max(data)) or 1.0
+                    norm = np.clip(data.astype(np.float32) / mx, 0.0, 1.0)
+                ch_copy = min(c_exp, norm.shape[0])
+                pad_arr[:ch_copy, :win_h, :win_w] = norm[:ch_copy]
+                tensor = pad_arr[None, ...] if layout == "NCHW" else np.transpose(pad_arr, (1, 2, 0))[None, ...]
+                pred = np.asarray(sess.run([out_name], {inp.name: tensor})[0], dtype=np.float32)
+                # Normalize probability map to 2D (h_exp, w_exp)
+                prob = np.squeeze(pred)
+                if prob.ndim == 3:
+                    prob = prob[0] if prob.shape[0] <= 16 else prob[..., 0]
+                if prob.ndim != 2:
+                    continue
+                # Sigmoid if logits fall outside [0, 1]
+                if prob.min() < -0.01 or prob.max() > 1.01:
+                    prob = 1.0 / (1.0 + np.exp(-np.clip(prob, -20.0, 20.0)))
+                prob_crop = prob[:win_h, :win_w]
+                mask = prob_crop >= float(threshold)
+                tiles_processed += 1
+                if not np.any(mask):
+                    continue
+                labeled, n_obj = ndimage.label(mask)
+                win_tr = ds.window_transform(win)
+                for oid in range(1, min(n_obj + 1, 200)):
+                    comp = labeled == oid
+                    area_m2 = float(np.sum(comp)) * px_area
+                    if area_m2 < min_area_sqm:
+                        continue
+                    ys, xs = np.where(comp)
+                    rmin, rmax = int(ys.min()), int(ys.max())
+                    cmin, cmax = int(xs.min()), int(xs.max())
+                    corners_crs = [
+                        win_tr * (cmin, rmin),
+                        win_tr * (cmax + 1, rmin),
+                        win_tr * (cmax + 1, rmax + 1),
+                        win_tr * (cmin, rmax + 1),
+                    ]
+                    poly_wgs = shp_transform(to_wgs.transform, Polygon(corners_crs))
+                    conf = float(np.mean(prob_crop[comp]))
+                    features.append({
+                        "type": "Feature",
+                        "geometry": mapping(poly_wgs),
+                        "properties": {
+                            "model": model_path.name,
+                            "confidence": round(conf, 4),
+                            "area_sqm": round(area_m2, 2),
+                            "tile": [int(x0), int(y0)],
+                        },
+                    })
+
+    summary = {
+        "model_name": model_path.name,
+        "orthomosaic": tif_path.name,
+        "tiles_processed": tiles_processed,
+        "max_tiles": max_tiles,
+        "threshold": float(threshold),
+        "detection_count": len(features),
+        "limitations": (
+            "Bounding-box polygons extracted from real ONNX segmentation output probabilities. "
+            "Requires human review and depends strictly on the installed model's training domain & license."
+        ),
+    }
+    return summary, {"type": "FeatureCollection", "features": features}
+
+
 def ai_capabilities() -> dict:
     models_dir = _models_dir()
     weights = [m["name"] for m in list_installed_models()]

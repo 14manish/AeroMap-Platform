@@ -41,8 +41,18 @@ def _safe_extract_zip(zip_path: Path, dest_dir: Path):
                     shutil.copyfileobj(src, out)
 
 
+def _format_processing_error(err: str) -> str:
+    low = (err or "").lower()
+    if any(k in low for k in ("out of memory", "std::bad_alloc", "oom", "killed", "code 137", "exit status 137", "memoryerror")):
+        return (
+            f"{err} — Out-of-memory detected. Try the 'Low Memory' or 'Large Dataset (Split-Merge)' preset, "
+            "reduce max-concurrency, or allocate more RAM/swap to the processing node. Original images were preserved."
+        )
+    return str(err)
+
+
 def resolve_project_image_paths(project_id: int) -> list[Path]:
-    """Return existing file paths for all non-duplicate images in a project."""
+    """Return existing local file paths for all project images (fetching from S3 if cached copy missing)."""
     paths: list[Path] = []
     with db() as conn:
         rows = conn.execute(
@@ -54,12 +64,25 @@ def resolve_project_image_paths(project_id: int) -> list[Path]:
             """,
             (project_id,),
         ).fetchall()
+    s3_backend = None
     for row in rows:
         name = row["image_name"]
-        if row["storage_backend"] == "private":
+        backend = row["storage_backend"]
+        if backend in ("private", "s3"):
             p = config.PRIVATE_UPLOAD_ROOT / f"project_{project_id}" / name
         else:
             p = config.UPLOAD_FOLDER / f"project_{project_id}" / name
+        if not p.is_file() and backend == "s3":
+            try:
+                if s3_backend is None:
+                    from storage_backend import get_storage_backend
+                    s3_backend = get_storage_backend()
+                from storage_backend import _project_key
+                data = s3_backend.get_bytes(_project_key(project_id, "uploads", name))
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+            except Exception:
+                pass
         if p.is_file() and p.suffix.lower() in config.IMAGE_EXTS:
             paths.append(p)
     return paths
@@ -630,7 +653,8 @@ class TaskQueueManager:
             set_status(project_id, "Failed", 0)
             return
         if not res.ok:
-            _update_task(task_id, status="Failed", stage="Failed", error_message=res.error)
+            msg = _format_processing_error(res.error or "ODM processing failed.")
+            _update_task(task_id, status="Failed", stage="Failed", error_message=msg)
             set_status(project_id, "Failed", 0)
             return
 
@@ -735,8 +759,9 @@ class TaskQueueManager:
             _update_task(task_id, status="Cancelled", stage="Cancelled", error_message="Cancelled by user.")
             set_status(project_id, "Failed", 0)
         except Exception as exc:
-            log(f"NodeODM processing failed: {exc}", "ERROR")
-            _update_task(task_id, status="Failed", stage="Failed", error_message=str(exc))
+            msg = _format_processing_error(str(exc))
+            log(f"NodeODM processing failed: {msg}", "ERROR")
+            _update_task(task_id, status="Failed", stage="Failed", error_message=msg)
             set_status(project_id, "Failed", 0)
 
 

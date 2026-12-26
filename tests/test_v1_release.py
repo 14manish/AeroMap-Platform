@@ -145,3 +145,119 @@ def test_out_of_bounds_tiles_return_transparent_png_200(tmp_path, monkeypatch):
     r2 = c.get(f"/media/tiles/{pid}/1/orthomosaic/18/99999/99999.png")
     assert r1.status_code == 200 and r1.mimetype == "image/png" and r1.data.startswith(b"\x89PNG")
     assert r2.status_code == 200 and r2.mimetype == "image/png" and r2.data.startswith(b"\x89PNG")
+
+
+def test_mbtiles_import_tms_xyz_translation_and_api(tmp_path, monkeypatch):
+    import sqlite3
+    from io import BytesIO
+    from mbtiles_manager import inspect_mbtiles, read_mbtiles_tile
+
+    bm_dir = tmp_path / "basemaps"
+    bm_dir.mkdir()
+    monkeypatch.setattr(aeromap_app.config, "BASEMAPS_ROOT", bm_dir)
+    monkeypatch.setattr(aeromap_app.config, "DATABASE", tmp_path / "bm.db")
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setattr(aeromap_app.config, "DATABASE_URL", "")
+    db_mod.init_db()
+
+    # Valid 1x1 PNG tile at z=2, x=1, xyz_y=1 -> tms_row = (4 - 1 - 1) = 2
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\x00\x00\x00\x02\x00\x01\xe2!\xbc3\x00\x00\x00\x00IEND\xaeB`\x82"
+    mb_path = tmp_path / "sample_offline.mbtiles"
+    conn = sqlite3.connect(str(mb_path))
+    conn.execute("CREATE TABLE metadata (name TEXT, value TEXT)")
+    conn.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
+    conn.executemany("INSERT INTO metadata VALUES (?, ?)", [("name", "Test Offline"), ("format", "png"), ("minzoom", "2"), ("maxzoom", "2"), ("bounds", "-180,-85,180,85")])
+    conn.execute("INSERT INTO tiles VALUES (?, ?, ?, ?)", (2, 1, 2, png))
+    conn.commit()
+    conn.close()
+
+    info = inspect_mbtiles(mb_path)
+    assert info["name"] == "Test Offline" and info["tile_count"] == 1
+
+    c = aeromap_app.app.test_client()
+    r = c.get("/signup")
+    c.post("/signup", data={"username": "adm", "email": "adm@ws.local", "password": "Password123!", "csrf_token": _csrf(r.get_data(as_text=True))})
+    r = c.get("/login")
+    c.post("/login", data={"email": "adm@ws.local", "password": "Password123!", "csrf_token": _csrf(r.get_data(as_text=True))})
+    tok = _csrf(c.get("/dashboard").get_data(as_text=True))
+
+    up = c.post(
+        "/api/basemaps/import",
+        data={"mbtiles": (BytesIO(mb_path.read_bytes()), "sample_offline.mbtiles")},
+        headers={"X-CSRF-Token": tok},
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 201 and up.get_json()["ok"] is True
+    assert read_mbtiles_tile("sample_offline.mbtiles", 2, 1, 1) == (png, "image/png")
+
+    tr = c.get("/media/basemaps/sample_offline.mbtiles/2/1/1.png")
+    assert tr.status_code == 200 and tr.data == png
+    miss = c.get("/media/basemaps/sample_offline.mbtiles/2/0/0.png")
+    assert miss.status_code == 200 and miss.data.startswith(b"\x89PNG")
+
+    dl = c.delete("/api/basemaps/sample_offline.mbtiles", headers={"X-CSRF-Token": tok})
+    assert dl.status_code == 200
+
+
+def test_s3_resolve_image_paths_oom_msg_and_las_intensity(tmp_path, monkeypatch):
+    import struct
+    import json
+    import numpy as np
+    from task_queue import _format_processing_error, resolve_project_image_paths
+    from pointcloud_processor import pack_point_stream_binary, read_point_sample
+
+    # OOM formatting guidance
+    msg = _format_processing_error("Process exited with code 137 (Killed)")
+    assert "Out-of-memory" in msg and "Low Memory" in msg
+
+    # S3 path resolution finds local PRIVATE_UPLOAD_ROOT cache for storage_backend='s3'
+    monkeypatch.setattr(aeromap_app.config, "DATABASE", tmp_path / "s3res.db")
+    monkeypatch.setattr(aeromap_app.config, "PRIVATE_UPLOAD_ROOT", tmp_path / "priv")
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setattr(aeromap_app.config, "DATABASE_URL", "")
+    db_mod.init_db()
+    with db_mod.db() as conn:
+        cur = conn.execute("INSERT INTO users (username, email, password) VALUES ('u','u@w.local','pw')")
+        uid = int(cur.lastrowid)
+        pcur = conn.execute("INSERT INTO projects (project_name, owner_id) VALUES ('S3P', ?)", (uid,))
+        pid = int(pcur.lastrowid)
+        conn.execute(
+            "INSERT INTO project_images (project_id, image_name, storage_backend) VALUES (?, 'a.jpg', 's3')",
+            (pid,),
+        )
+    pdir = tmp_path / "priv" / f"project_{pid}"
+    pdir.mkdir(parents=True)
+    imgf = pdir / "a.jpg"
+    imgf.write_bytes(b"\xff\xd8\xff\xe0test")
+    found = resolve_project_image_paths(pid)
+    assert found == [imgf]
+
+    # LAS intensity packed cleanly into AMPC trailing uint8 buffer
+    las_path = tmp_path / "int.las"
+    hdr = bytearray(227)
+    hdr[0:4] = b"LASF"
+    hdr[24], hdr[25] = 1, 2
+    struct.pack_into("<H", hdr, 94, 227)
+    struct.pack_into("<I", hdr, 96, 227)
+    hdr[104] = 2
+    struct.pack_into("<H", hdr, 105, 26)
+    struct.pack_into("<I", hdr, 107, 2)
+    struct.pack_into("<ddd", hdr, 131, 0.01, 0.01, 0.01)
+    struct.pack_into("<ddd", hdr, 155, 0.0, 0.0, 0.0)
+    struct.pack_into("<dddddd", hdr, 179, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0)
+
+    def pt(x, y, z, inten):
+        rec = bytearray(26)
+        struct.pack_into("<iiiH", rec, 0, x, y, z, inten)
+        return bytes(rec)
+
+    las_path.write_bytes(bytes(hdr) + pt(0, 0, 0, 100) + pt(100, 100, 100, 200))
+    h, smp = read_point_sample(las_path, max_points=10)
+    assert smp["has_intensity"] is True
+    assert smp["intensity"].tolist() == [127, 255]
+    buf = pack_point_stream_binary(h, smp)
+    mlen = struct.unpack_from("<I", buf, 4)[0]
+    meta = json.loads(buf[8:8 + mlen].decode("utf-8"))
+    assert meta["has_intensity"] is True
+    # Total bytes = 8 + mlen + 2*(12 + 3 + 1 + 1)
+    assert len(buf) == 8 + mlen + 2 * 17

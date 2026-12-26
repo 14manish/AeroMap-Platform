@@ -156,6 +156,10 @@ def _read_las_points_uncompressed(
     xi = np.ascontiguousarray(sampled[:, 0:4]).view(np.int32).ravel().astype(np.float64) * sx + ox
     yi = np.ascontiguousarray(sampled[:, 4:8]).view(np.int32).ravel().astype(np.float64) * sy + oy
     zi = np.ascontiguousarray(sampled[:, 8:12]).view(np.int32).ravel().astype(np.float64) * sz + oz
+    raw_int = np.ascontiguousarray(sampled[:, 12:14]).view(np.uint16).ravel()
+    max_int = int(raw_int.max(initial=0))
+    intensity = ((raw_int / max_int * 255.0).astype(np.uint8) if max_int > 0 else np.zeros(len(xi), dtype=np.uint8))
+    has_intensity = max_int > 0
     cls_raw = sampled[:, cls_offset].astype(np.uint8)
     cls = (cls_raw if pfmt >= 6 else (cls_raw & 0x1F)).astype(np.uint8)
 
@@ -177,14 +181,17 @@ def _read_las_points_uncompressed(
     if bbox_clip is not None:
         minx, miny, minz, maxx, maxy, maxz = bbox_clip
         keep = (xi >= minx) & (xi <= maxx) & (yi >= miny) & (yi <= maxy) & (zi >= minz) & (zi <= maxz)
-        xi, yi, zi, rgb, cls = xi[keep], yi[keep], zi[keep], rgb[keep], cls[keep]
+        xi, yi, zi, rgb, cls, intensity = xi[keep], yi[keep], zi[keep], rgb[keep], cls[keep], intensity[keep]
 
     if len(xi) > max_points:
         step = max(1, int(math.ceil(len(xi) / max_points)))
-        xi, yi, zi, rgb, cls = xi[::step], yi[::step], zi[::step], rgb[::step], cls[::step]
+        xi, yi, zi, rgb, cls, intensity = xi[::step], yi[::step], zi[::step], rgb[::step], cls[::step], intensity[::step]
 
     pos = np.column_stack([xi, yi, zi]).astype(np.float64)
-    return {"positions": pos, "colors": rgb, "classifications": cls, "has_rgb": has_rgb, "stride": scan_stride}
+    return {
+        "positions": pos, "colors": rgb, "classifications": cls, "intensity": intensity,
+        "has_rgb": has_rgb, "has_intensity": has_intensity, "stride": scan_stride,
+    }
 
 
 # ============================================================ XYZ
@@ -305,6 +312,14 @@ def read_point_sample(
             yi = np.asarray(las.y, dtype=np.float64)
             zi = np.asarray(las.z, dtype=np.float64)
             cls = np.asarray(getattr(las, "classification", np.zeros(len(xi))), dtype=np.uint8)
+            if hasattr(las, "intensity"):
+                raw_int = np.asarray(las.intensity, dtype=np.float64)
+                max_int = float(raw_int.max(initial=0.0))
+                intensity = ((raw_int / max_int * 255.0).astype(np.uint8) if max_int > 0 else np.zeros(len(xi), dtype=np.uint8))
+                has_intensity = max_int > 0
+            else:
+                intensity = np.zeros(len(xi), dtype=np.uint8)
+                has_intensity = False
             if hasattr(las, "red"):
                 r16, g16, b16 = np.asarray(las.red), np.asarray(las.green), np.asarray(las.blue)
                 # Some encoders (including ODM/PDAL outputs) store 8-bit 0-255 values inside uint16 fields
@@ -320,13 +335,15 @@ def read_point_sample(
             if bbox_clip is not None:
                 minx, miny, minz, maxx, maxy, maxz = bbox_clip
                 keep = (xi >= minx) & (xi <= maxx) & (yi >= miny) & (yi <= maxy) & (zi >= minz) & (zi <= maxz)
-                xi, yi, zi, rgb, cls = xi[keep], yi[keep], zi[keep], rgb[keep], cls[keep]
+                xi, yi, zi, rgb, cls, intensity = xi[keep], yi[keep], zi[keep], rgb[keep], cls[keep], intensity[keep]
             stride = max(1, int(math.ceil(len(xi) / max_points))) if len(xi) > max_points else 1
             return hdr, {
                 "positions": np.column_stack([xi[::stride], yi[::stride], zi[::stride]]),
                 "colors": rgb[::stride],
                 "classifications": cls[::stride],
+                "intensity": intensity[::stride],
                 "has_rgb": has_rgb,
+                "has_intensity": has_intensity,
                 "stride": stride,
             }
         return hdr, _read_las_points_uncompressed(path, hdr, max_points=max_points, bbox_clip=bbox_clip)
@@ -377,6 +394,8 @@ def pack_point_stream_binary(header: dict, sample: dict) -> bytes:
     local_pos = np.ascontiguousarray(pos - center, dtype=np.float32)
     cols_u8 = np.ascontiguousarray(cols, dtype=np.uint8)
     cls_u8 = np.ascontiguousarray(cls, dtype=np.uint8)
+    has_int = bool(sample.get("has_intensity") and sample.get("intensity") is not None)
+    int_bytes = np.ascontiguousarray(sample["intensity"], dtype=np.uint8).tobytes() if has_int else b""
 
     meta = {
         "count": count,
@@ -385,13 +404,14 @@ def pack_point_stream_binary(header: dict, sample: dict) -> bytes:
         "bounds": header["bounds"],
         "has_rgb": bool(sample["has_rgb"]),
         "has_classification": bool(header.get("has_classification", False)),
+        "has_intensity": has_int,
         "crs": header.get("crs"),
         "stride": int(sample["stride"]),
     }
     meta_b = json.dumps(meta, separators=(",", ":")).encode("utf-8")
     pad = (-len(meta_b)) % 4
     meta_b += b" " * pad
-    return struct.pack("<4sI", b"AMPC", len(meta_b)) + meta_b + local_pos.tobytes() + cols_u8.tobytes() + cls_u8.tobytes()
+    return struct.pack("<4sI", b"AMPC", len(meta_b)) + meta_b + local_pos.tobytes() + cols_u8.tobytes() + cls_u8.tobytes() + int_bytes
 
 
 def convert_pointcloud_file(path: Path, target_fmt: str, max_points: int = 200_000) -> tuple[bytes, str, str]:

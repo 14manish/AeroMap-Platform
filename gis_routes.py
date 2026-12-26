@@ -118,7 +118,7 @@ def _measurements_to_fc(rows) -> dict:
                 "reference_plane": r["reference_plane"],
                 "notes": r["notes"] or "",
                 "server_verified": bool(r["server_verified"]),
-                "created_at": r["created_at"],
+                "created_at": str(r["created_at"]) if r["created_at"] is not None else None,
             },
             "geometry": geom,
         })
@@ -433,6 +433,9 @@ def api_export_contours(project_id, contour_id, fmt):
         return jsonify({"ok": False, "message": str(exc)}), 400
 
 
+
+
+
 # ============================================================ Extended Measurements CRUD & Export
 @gis_bp.route("/api/projects/<int:project_id>/measurements", methods=["POST"])
 def api_save_typed_measurement(project_id):
@@ -598,6 +601,9 @@ def api_export_measurements(project_id, fmt):
         return jsonify({"ok": False, "message": str(exc)}), 400
 
 
+
+
+
 # ============================================================ Annotations CRUD
 @gis_bp.route("/api/projects/<int:project_id>/annotations", methods=["GET", "POST"])
 def api_annotations(project_id):
@@ -666,7 +672,7 @@ def api_gis_layers(project_id):
                         "source_filename": r["source_filename"], "visible": bool(r["visible"]),
                         "style": json.loads(r["style_json"] or "{}"),
                         "geojson": json.loads(r["geojson"]),
-                        "created_at": r["created_at"],
+                        "created_at": str(r["created_at"]) if r["created_at"] is not None else None,
                     }
                     for r in rows
                 ],
@@ -723,3 +729,67 @@ def api_gis_layer_export(project_id, layer_id, fmt):
         return send_file(BytesIO(payload), as_attachment=True, download_name=fname, mimetype=mime)
     except ValueError as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
+
+
+# ============================================================ Offline MBTiles Basemaps
+@gis_bp.route("/api/basemaps")
+def api_basemaps_list():
+    if _require_user() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from mbtiles_manager import list_mbtiles
+    return jsonify({"ok": True, "basemaps": list_mbtiles()})
+
+
+@gis_bp.route("/api/basemaps/import", methods=["POST"])
+def api_basemaps_import():
+    if _require_user() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from mbtiles_manager import basemaps_dir, inspect_mbtiles
+    f = request.files.get("mbtiles")
+    if not f or not f.filename:
+        return jsonify({"ok": False, "message": "Choose a .mbtiles SQLite basemap file."}), 400
+    clean = secure_filename(f.filename)
+    if not clean.lower().endswith(".mbtiles"):
+        return jsonify({"ok": False, "message": "Only .mbtiles files are supported."}), 400
+    dest_dir = basemaps_dir()
+    tmp = dest_dir / f".upload_{uuid.uuid4().hex}.mbtiles"
+    f.save(tmp)
+    try:
+        info = inspect_mbtiles(tmp)
+    except Exception as exc:
+        tmp.unlink(missing_ok=True)
+        return jsonify({"ok": False, "message": f"Invalid MBTiles file: {exc}"}), 400
+    dest = dest_dir / clean
+    tmp.replace(dest)
+    info["filename"] = dest.name
+    log_audit(_require_user(), "basemap.import", "mbtiles", dest.name, {"tiles": info["tile_count"]}, client_ip())
+    return jsonify({"ok": True, "basemap": info}), 201
+
+
+@gis_bp.route("/api/basemaps/<filename>", methods=["DELETE"])
+def api_basemaps_delete(filename):
+    if _require_user() is None:
+        return jsonify({"ok": False, "error": "Authentication required."}), 401
+    from mbtiles_manager import delete_mbtiles
+    if not delete_mbtiles(filename):
+        return jsonify({"ok": False, "message": "Basemap not found."}), 404
+    log_audit(_require_user(), "basemap.delete", "mbtiles", filename, {}, client_ip())
+    return jsonify({"ok": True})
+
+
+@gis_bp.route("/media/basemaps/<filename>/<int:z>/<int:x>/<int:y>.<ext>")
+def media_mbtiles_tile(filename, z, x, y, ext):
+    if _require_user() is None:
+        return Response(status=401)
+    from mbtiles_manager import read_mbtiles_tile
+    res = read_mbtiles_tile(filename, z, x, y)
+    if res is None:
+        # 1x1 transparent PNG prevents console 404s outside MBTiles coverage
+        tp = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\x00\x00\x00"
+            b"\x02\x00\x01\xe2!\xbc3\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        return send_file(BytesIO(tp), mimetype="image/png", max_age=3600)
+    data, mime = res
+    return send_file(BytesIO(data), mimetype=mime, max_age=3600)

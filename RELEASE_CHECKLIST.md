@@ -15,12 +15,17 @@
 - [x] **XSS (`live.js`/`map_workspace.js`) & NodeODM SSRF guards verified**
 - [x] **ODM `3.5.6` split-merge options (`8 presets / 28 options`)**
 - [x] **GIS reference accuracy verified** (`0.000000%` geodesic error, `<= 2 nm` UTM round-trip, `0.00%` exact prism/pit volume)
-- [x] **`32/32` HTML pages HTTP `200` & `40/40` pytest suite passing**
+- [x] **`32/32` HTML pages HTTP `200`, `162` Flask routes, & `48/48` pytest suite passing**
 - [x] **Third-party licence notices preserved** (`THIRD_PARTY_LICENSES.md`)
+- [x] **Real-world Aukerman (`CC0-1.0`, 50 images) E2E ODM 3.5.6 processing & output validation** *(Run #6 reduced-res `238.53 s` + Run #7 full-res 18 MP `907.95 s` + **Native Project #2 Task #2 `587.47 s`, 9/9 auto-registered assets, 6/6 exports HTTP `200`**)*
+- [x] **Offline MBTiles basemap manager & `None (Orthomosaic Only)` mode** *(real 19-tile CC0 Aukerman `.mbtiles` verified 30/30 HTTP `200` in Chrome)*
+- [x] **Isolated internal HTTPS/TLS validation** *(Nginx `:8443` `HTTPS 200`, `HTTP->HTTPS 301` redirect, `nosniff`)*
+- [x] **Live Hardware Resource UI & Benchmark-Calibrated Estimator** *(verified on `/dashboard` and `/project/2`)*
+- [x] **Interactive Chrome QA across real Project `#1` & `#2` outputs**
 
-## Remaining Internal Engineering Items
-- [x] **Real-world Aukerman (`CC0-1.0`, 50 images) E2E ODM 3.5.6 processing & output validation** *(Run #6 completed in `238.53 s`, `2.70 GiB` peak RAM; ALL 7 real outputs + GIS/3D/AI validated — see `REAL_DATA_TEST_REPORT.md`)*
-- [ ] Install trained `.onnx` building/road model weights in `storage/models/` for internal AI inference
-- [ ] Configure internal LAN TLS certificate (HTTPS) in Nginx + `COOKIE_SECURE=1` for browser GPS on remote workstations
-- [ ] Optional offline basemap MBTiles server for completely air-gapped field laptops
+## Remaining External / Optional Items
+- [ ] Install license-cleared trained `.onnx` building/road model weights in `storage/models/` for internal AI inference
+- [ ] Mount trusted internal LAN TLS certificate (HTTPS) in Nginx + `COOKIE_SECURE=1` at deployment
+- [ ] Optional regional MBTiles basemaps for completely air-gapped field laptops
 - [ ] Optional progressive `100` / `500` / `1,000` image tests on ≥32 GB RAM internal workstation
+- [ ] Optional user-approved repair of local `.git/refs/remotes/origin/*` cache files (`FINAL_ACCEPTANCE_REPORT.md` §4)

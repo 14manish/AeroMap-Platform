@@ -124,8 +124,22 @@ This roadmap upgrades AeroMap AI phase by phase from a compact Flask/SQLite prot
 
 ---
 
-## Phase 8 — Final Validation & Commercial Readiness
-- Progressive benchmark testing (50, 100, 500, 1,000 images where hardware permits) recording real time/RAM/storage.
-- Full unit, integration, GIS accuracy, security, upload/failure/restart recovery test pass.
-- Complete documentation suite (`API_DOCUMENTATION.md`, `INSTALLATION.md`, `USER_GUIDE.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`).
-- Production deployment checklist and SBOM.
+## Phase 8 — Final Validation & Documentation Suite
+- Progressive unit/integration test suite, real timings, and documentation (`API_DOCUMENTATION.md`, `INSTALLATION.md`, `USER_GUIDE.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`).
+
+---
+
+## Phase 9 — Internal Production Readiness & Real-World Validation (Wingspann Global Private Limited)
+
+> **Scope Note (2026-12-26):** AeroMap Platform is developed exclusively for **internal company use at Wingspann Global Private Limited** (not external commercial distribution, resale, or public SaaS). Commercial licence activation, licence keys, subscription/billing, payment gateways, customer onboarding, and public SaaS packaging are **explicitly out of scope** for Phase 9. Existing third-party copyright and licence notices (`THIRD_PARTY_LICENSES.md`) are retained intact.
+
+### Current Engineering Priorities
+1. Real drone imagery processing (`odm_data_aukerman`, `CC0-1.0`) through live NodeODM `3.5.6`.
+2. Complete photogrammetry workflow validation (Orthomosaic, DSM, DTM, dense point cloud, textured 3D mesh, quality report).
+3. GIS & survey measurement accuracy (WGS84 geodesic, UTM transforms, cut/fill volumes, contours, profiles).
+4. Complete frontend & backend integration (`32/32` pages, zero dead buttons, offline Leaflet/Draw).
+5. AI model integration & validation (image/coverage audit, DEM stockpile/change clusters, ONNX registry).
+6. Offline-capable mapping & large dataset processing (`--split` / `--split-overlap`, `Large Dataset (Split-Merge)` preset).
+7. Live PostgreSQL 16 / PostGIS 3.4.3, MinIO S3, and Celery + Valkey reliability, plus backup & recovery drill.
+8. Internal company network deployment, authentication, RBAC, organization isolation, CSP & security hardening.
+9. Internal installation/maintenance docs and full regression testing (zero mandatory paid APIs or cloud dependencies).

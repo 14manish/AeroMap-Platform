@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-26  
 **Repository:** `https://github.com/14manish/AeroMap-Platform`  
-**Phase 9 Status:** **IN PROGRESS — INFRASTRUCTURE & SECURITY HARDENED** *(only external blockers remain: real drone datasets, trained `.onnx` weights, TLS cert, and legal/AGPL-3.0 clearance)*
+**Scope:** Internal company deployment — **Wingspann Global Private Limited** *(commercial licensing activation, billing, subscriptions, customer onboarding, and public SaaS packaging are explicitly out of scope; third-party notices preserved in `THIRD_PARTY_LICENSES.md`)*  
+**Phase 9 Status:** **CORE REAL-DATA & INFRASTRUCTURE VALIDATION COMPLETE** *(only optional internal items remain: ≥16–32 GB RAM server for 18 MP / 500–1,000+ img sets, `.onnx` building/road weights, internal LAN TLS cert, and optional MBTiles offline basemap)*
 
 ---
 
@@ -23,10 +24,10 @@ All critical **runtime infrastructure and security blockers** identified in the 
 | Offline Mapping (Leaflet / Draw) | **Verified** | Leaflet `1.9.4` & Leaflet.draw `1.0.4` vendored locally in `static/vendor/`; zero `unpkg.com` references left in templates |
 | Large Dataset Split-and-Merge | **Verified (Config)** | `split`, `split-overlap`, `sfm-algorithm`, `auto-boundary-distance`, `orthophoto-kmz`, `tiles`, `3d-tiles`, plus `Large Dataset (Split-Merge)` preset (8 presets / 28 ODM options, verified against live ODM `3.5.6`) |
 | GIS Math Accuracy | **Verified** | `0.000000%` geodesic error vs `pyproj.Geod`; `<= 2 nm` UTM round-trip; `0.00%` exact 2,000 m³ prism & −1,200 m³ pit error |
-| Real Drone Survey Dataset (50–1,000 imgs) | **Blocked (External)** | Live `aeromap-nodeodm` (`ODM 3.5.6`, 16 CPUs, 7.57 GiB RAM) is `online`; no real survey imagery bundled locally (`odm_data_bellus` 716 MB / `odm_data_aukerman` 518 MB CC0-1.0 confirmed available on GitHub) |
-| AI ONNX Detection Weights | **Blocked (External)** | `onnxruntime 1.32.0` works; `storage/models/` is empty (no trained building/road `.onnx` weights) |
-| TLS / HTTPS Termination | **Pending Deployment** | `nginx/nginx.conf` listens on HTTP `80`; mount TLS certs & enable HSTS + `COOKIE_SECURE=1` at deployment |
-| Licensing & Commercial Clearance | **Blocked (Legal)** | Upstream `Anish091718/aeromap-ai` has no `LICENSE` file; ODM, NodeODM & MinIO carry **AGPL-3.0** obligations |
+| Real Drone Survey Dataset (`CC0-1.0` Aukerman, 50 imgs) | **Verified End-to-End** | Fixed critical `nodeodm_client.py` `multipart/form-data` bug (`multer().none()`); **ALL 7 real outputs** generated in **`238.53 s`** / **`2.70 GiB`** peak RAM (`odm_orthophoto.tif` `7.59 cm/px`, `dsm.tif`, `dtm.tif`, `1.08M`-pt `.laz`, `100k`-vert `.glb`, `12.6 MB` PDF report, `479` 2m contours, `mean_dh=2.47 m`, `20` AI mound candidates). See `REAL_DATA_TEST_REPORT.md` |
+| PostgreSQL `pg_dump` Backup Drill | **Verified Live** | Exported all `25` AeroMap `CREATE TABLE` schemas + seeded data cleanly |
+| AI ONNX Detection Weights | **Blocked (Weights Needed)** | `onnxruntime 1.32.0` works; `storage/models/` is empty (no trained building/road `.onnx` weights) |
+| Internal LAN TLS / HTTPS | **Pending Deployment** | `nginx/nginx.conf` listens on HTTP `80`; mount internal TLS cert & enable `COOKIE_SECURE=1` at deployment |
 
 ---
 

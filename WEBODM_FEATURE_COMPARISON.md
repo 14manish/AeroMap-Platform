@@ -13,7 +13,7 @@
 | Processing Presets & Validated ODM Options | Yes | **Implemented and verified** | **8 presets, 28 options** verified against live ODM `3.5.6` |
 | Large Dataset Split-and-Merge (`--split`) | Yes | **Implemented and verified** | `split`, `split-overlap`, `sfm-algorithm`, `Large Dataset (Split-Merge)` preset |
 | NodeODM Multi-Node Management | Yes | **Implemented and verified** | Live `aeromap-nodeodm` verified `online` via Celery + SSRF guard + RBAC |
-| Real ODM Photogrammetry Job (50–1,000 imgs) | Yes | **Blocked by external requirements** | Live NodeODM ready; real CC0 datasets (`odm_data_aukerman`/`bellus`) not yet downloaded & run |
+| Real ODM Photogrammetry Job (50 imgs, CC0 Aukerman) | Yes | **Implemented and verified** | Run #6 completed in `238.53 s` (`2.70 GiB` peak RAM) producing ALL 7 real outputs + `479` contours + profile + DSM/DTM diff (`REAL_DATA_TEST_REPORT.md`). Full 18 MP / 500–1,000+ img sets need ≥16–32 GB RAM |
 | Interrupted Task Reattachment | Yes | **Partially implemented** | `recover_interrupted_tasks()` + `POST /api/tasks/recover` tested on orphaned tasks; live mid-job kill reattach untested |
 | Camera Calibration Profiles & Reprojection Report | Yes | **Missing** | `camera-lens` enum exists; dedicated calibration DB & reprojection heatmap missing |
 | Orthomosaic + XYZ Tiles + COG | Yes | **Implemented and verified** | `rasterio` + `mercantile` tested (`test_env_unlocked.py`) |
@@ -39,4 +39,4 @@
 | Runtime PostgreSQL/PostGIS & MinIO Wiring | Yes | **Implemented and verified** | Verified live (`database.backend=postgresql`, `storage.backend=s3`, 26 public relations, MinIO CRUD OK) |
 | Runtime Celery/Valkey Task Dispatch | Yes | **Implemented and verified** | Verified live (`queue.mode=celery`, `aeromap-worker` healthy, live task executed against NodeODM node 2) |
 | GeoPackage (`.gpkg`) Export | Yes | **Missing** | `fiona` not installed |
-| Commercial Licensing Clearance | AGPL-3.0 | **Blocked by external requirements** | Upstream `Anish091718/aeromap-ai` has no `LICENSE`; ODM/NodeODM/MinIO are AGPL-3.0 |
+| Internal Third-Party Notices (`THIRD_PARTY_LICENSES.md`) | AGPL-3.0 | **Implemented and verified** | Internal Wingspann use only; commercial SaaS/resale clearance out of scope; all existing notices retained |

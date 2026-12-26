@@ -234,6 +234,13 @@ OPTION_SPECS: dict[str, dict[str, Any]] = {
         "label": "Generate 3D Tiles (Cesium)",
         "description": "Export OGC 3D Tiles pyramid where supported by ODM 3.5+.",
     },
+    "texturing-skip-global-seam-leveling": {
+        "type": "bool",
+        "default": False,
+        "category": "performance",
+        "label": "Skip Global Seam Leveling (Low RAM)",
+        "description": "Reduces peak RAM during orthophoto/mesh texturing on lower-memory workstations.",
+    },
 }
 
 PRESETS: dict[str, dict[str, Any]] = {

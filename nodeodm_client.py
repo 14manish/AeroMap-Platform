@@ -84,10 +84,12 @@ class NodeODMClient:
 
     def new_task_init(self, name: str, options_list: list[dict] | None = None) -> str:
         import json
-        form = {"name": (name or "AeroMap Task")[:120]}
+        # NodeODM /task/new/init uses multer().none(), so options MUST be sent as
+        # multipart/form-data rather than application/x-www-form-urlencoded.
+        files = [("name", (None, (name or "AeroMap Task")[:120]))]
         if options_list:
-            form["options"] = json.dumps(options_list)
-        data = self._request_json("POST", "/task/new/init", data=form)
+            files.append(("options", (None, json.dumps(options_list))))
+        data = self._request_json("POST", "/task/new/init", files=files)
         uuid = data.get("uuid") if isinstance(data, dict) else None
         if not uuid:
             raise NodeODMError("NodeODM did not return a task UUID.")

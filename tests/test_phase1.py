@@ -275,9 +275,11 @@ def test_nodeodm_client_against_stub_server(tmp_path):
 
         def do_POST(self):
             length = int(self.headers.get("Content-Length", "0"))
-            if length:
-                self.rfile.read(length)
+            raw_body = self.rfile.read(length) if length else b""
             if self.path.startswith("/task/new/init"):
+                ctype = self.headers.get("Content-Type", "")
+                state["init_ctype"] = ctype
+                state["init_body"] = raw_body
                 self._json({"uuid": "abc"})
             elif self.path.startswith("/task/new/upload/abc"):
                 self._json({"success": True})
@@ -299,6 +301,8 @@ def test_nodeodm_client_against_stub_server(tmp_path):
         assert client.info()["version"] == "2.1.0"
         uid = client.new_task_init("test", [{"name": "dsm", "value": True}])
         assert uid == "abc"
+        assert "multipart/form-data" in state["init_ctype"]
+        assert b'"dsm"' in state["init_body"] and b"true" in state["init_body"]
         img = tmp_path / "a.jpg"
         img.write_bytes(b"\xff\xd8\xff\xe0test")
         client.upload_images(uid, [img])

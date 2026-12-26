@@ -2,6 +2,12 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 9 (Part 3) — Real Aukerman E2E Validation & Critical NodeODM Multipart Fix (2026-12-26)
+- **Scope Update:** Revised `DEVELOPMENT_ROADMAP.md`, `TASK_TRACKER.md`, `PRODUCTION_READINESS.md`, `RELEASE_CHECKLIST.md`, and `KNOWN_LIMITATIONS.md` for **Wingspann Global Private Limited internal company deployment** (commercial licensing activation, billing, subscriptions, and SaaS packaging removed; third-party notices preserved).
+- **Critical Bug Fix (`nodeodm_client.py`):** NodeODM `2.2.4` parses `/task/new/init` with `multer().none()`, silently ignoring `application/x-www-form-urlencoded` options (`dsm`, `dtm`, `split`, `max-concurrency`, etc.). Switched `new_task_init()` to `multipart/form-data` and locked it with a strict assertion in `tests/test_phase1.py`. Added verified ODM `3.5.6` option `texturing-skip-global-seam-leveling` (`processing_config.py`, now 29 options).
+- **Real-World E2E Validation (`odm_data_aukerman`, `CC0-1.0`, 50 imgs):** Completed Run #6 on live `aeromap-nodeodm` (`ODM 3.5.6`) in **`238.53 s`** (`2.70 GiB` peak RAM vs `6.04 GiB` pre-fix — >55% RAM reduction & 2× faster!). Generated & validated **ALL 7 real outputs**: Orthomosaic (`35.70 MB`, `7.59 cm/px`), DSM (`11.38 MB`, `10.0 cm/px`), DTM (`17.47 MB`, `10.0 cm/px`), Dense Point Cloud (`1,084,566` pts `.laz` → `AMPC` stream in `0.153 s`), Textured 3D Mesh (`100,081` verts / `144,557` faces `.glb`), ODM Quality Report PDF (`12.60 MB`), `shots.geojson` (`49/50` shots, `4.64 ha`), `479` 2 m contours, elevation profile, DSM-vs-DTM diff (`mean_dh=2.47 m`, `max_dh=25.81 m`), and `20` AI DEM mound candidates.
+- **Backup Drill:** Verified live PostgreSQL `pg_dump` exporting all `25` AeroMap `CREATE TABLE` schemas + seeded data cleanly.
+
 ### Phase 9 (Part 2) — Live PostGIS/MinIO/Celery Wiring, Full RBAC/Org Isolation, Split-Merge & Offline Leaflet (2026-12-26)
 - **Live PostgreSQL 16 / PostGIS 3.4.3 Runtime (`db.py`):** Added transparent psycopg2 adapter with SQLite→PG SQL translator (no silent SQLite fallback when `DATABASE_URL` is configured). Verified live `database.backend: "postgresql"`, `schema_version: 7`, **26 public relations** (25 AeroMap tables + `spatial_ref_sys`).
 - **Live MinIO S3 Storage (`storage_backend.py`, `app.py`):** Added `ensure_bucket()` + `put_file()` + upload S3 mirroring; verified live `storage.backend: "s3"`, bucket `aeromap`, `put/exists/get/delete` round-trip.

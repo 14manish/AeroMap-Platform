@@ -215,7 +215,7 @@ def test_image_validation_exif_gps_and_quality(tmp_path):
 
 # ------------------------------------------------------------ 4. ODM Config & Stage Parser
 def test_odm_presets_validation_and_stage_parser(tmp_path):
-    assert len(PRESETS) == 7
+    assert len(PRESETS) >= 8 and "large_dataset" in PRESETS
     for key in PRESETS:
         p, opts = validate_and_build_options(key)
         assert p == key

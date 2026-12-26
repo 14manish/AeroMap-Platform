@@ -1,40 +1,26 @@
-# AeroMap Platform — Commercial Release Checklist (Phase 9)
+# AeroMap Platform — Commercial Release Checklist (Phase 9 Updated)
 
-Do **not** deploy publicly or sell as a commercial SaaS until every item below is checked and verified with evidence:
+## Completed & Verified Live (Phase 9)
+- [x] **PostgreSQL 16 / PostGIS 3.4.3 runtime wired & live** (`database.backend: "postgresql"`, `schema_version: 7`, 26 public relations, zero silent SQLite fallback)
+- [x] **MinIO / S3 storage wired & live** (`storage.backend: "s3"`, bucket `aeromap` auto-created, live CRUD verified, upload S3 mirror enabled)
+- [x] **Celery + Valkey/Redis dispatch wired & live** (`queue.mode: "celery"`, `aeromap-worker` healthy, live task executed against NodeODM node 2 → `online`)
+- [x] **Gunicorn single-writer safety** (`--workers 1 --threads 8` for live `DroneHub` telemetry)
+- [x] **Strong required Compose secrets** (`:?` interpolation for `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`)
+- [x] **Per-route RBAC across all 7 roles** (`_MUTATING_ENDPOINT_PERMS` guard verified via `test_phase9_full.py`)
+- [x] **Organization sharing & strict cross-org isolation** (`organization_id` + `shared_with_org=1`, `404` across orgs)
+- [x] **Legacy static drone token disabled in Compose** (`ALLOW_LEGACY_DRONE_TOKEN=0`)
+- [x] **Strict `Content-Security-Policy` + offline vendored Leaflet `1.9.4` / Draw `1.0.4`** (zero `unpkg.com` refs)
+- [x] **Duplicate Nginx security headers eliminated & live reloaded**
+- [x] **XSS (`live.js`/`map_workspace.js`) & NodeODM SSRF guards verified**
+- [x] **ODM 3.5.6 split-merge options added** (`split`, `split-overlap`, `sfm-algorithm`, `Large Dataset (Split-Merge)` preset)
+- [x] **GIS reference accuracy verified** (`0.000000%` geodesic error, `<= 2 nm` UTM round-trip, `0.00%` exact prism/pit volume)
+- [x] **`32/32` authenticated HTML pages return HTTP `200`**
 
-## Legal & Licensing
-- [ ] Obtain written license/permission from original `Anish091718/aeromap-ai` author (no `LICENSE` file in upstream repo)
-- [ ] Complete legal review of **AGPL-3.0** obligations for OpenDroneMap, NodeODM, and MinIO (or procure alternative commercial licenses / comply with source-disclosure terms)
-- [ ] Confirm licenses for any external `.onnx` model weights placed in `storage/models/`
-
-## Infrastructure & Persistence
-- [ ] Wire `db.py` / SQLAlchemy `models_pg.py` so `DATABASE_URL` actively reads/writes **PostgreSQL/PostGIS** (no silent fallback to SQLite)
-- [ ] Wire `storage_backend.py` (`S3StorageBackend`) into all upload, chunk, asset, and download routes (no silent fallback to local disk) and auto-create MinIO bucket
-- [ ] Wire `task_queue.py` to dispatch jobs through **Celery + Valkey/Redis** instead of in-memory threads
-- [ ] Move session/rate-limiter/live-telemetry state to Valkey/Redis before running `gunicorn --workers > 1`
-- [ ] Rebuild Docker image (`docker compose up -d --build`) to pick up Phase 7–9 code and verify `aeromap-worker` turns `healthy`
-- [ ] Verify backup & restore drill (`scripts/backup.sh` / `backup.ps1`) against live PostGIS + MinIO volumes
-- [ ] Replace `${POSTGRES_PASSWORD:-change_me}` / `${MINIO_ROOT_PASSWORD:-change_me_minio}` with required secrets (`:?required`)
-
-## Security
-- [ ] Apply `require_permission()` across all mutating endpoints in `app.py` and all blueprints (`OPEN-01`)
-- [ ] Enforce `organization_id` scoping & project sharing ACLs across all project queries (`OPEN-02`)
-- [ ] Enable TLS/HTTPS + HSTS + `COOKIE_SECURE=1` in Nginx (`OPEN-04`)
-- [ ] Add strict `Content-Security-Policy` header and convert remaining `innerHTML` uses (`OPEN-05`)
-- [ ] Deprecate legacy static HMAC drone token (`make_drone_token`) in favor of revocable `am_*` tokens (`OPEN-06`)
-
-## Real-World Photogrammetry & AI Validation
-- [ ] Run end-to-end ODM jobs on real open drone datasets (50, 100, 500, and 1,000 images with `--split` on ≥32 GB RAM host)
-- [ ] Record real wall time, peak RAM, CPU, disk usage, ODM reprojection error, and independent checkpoint RMSE in `REAL_DATA_TEST_REPORT.md`
-- [ ] Install appropriately licensed, validated `.onnx` building/road models in `storage/models/` and verify georeferenced polygon output on real aerial imagery
-- [ ] Vendor Leaflet / Leaflet.draw locally + add offline basemap/MBTiles support for air-gapped deployments
-
-## Already Verified (Phase 9)
-- [x] `32/32` authenticated HTML pages return HTTP `200` (`0` failures)
-- [x] Independent WGS84 geodesic (`0.000000%` error), UTM round-trip (`≤ 2 nm`), and exact prism/pit volume (`0.00%` error) validation
-- [x] Live NodeODM `2.2.4` / ODM `3.5.6` reachable (`21/21` options match)
-- [x] `live.js` & `map_workspace.js` XSS sinks eliminated
-- [x] `/api/nodes` `POST`/`DELETE` & `/api/tasks/recover` RBAC enforced
-- [x] NodeODM SSRF metadata/link-local guard added
-- [x] Duplicate Nginx security headers eliminated & Compose worker/MinIO healthchecks added
-- [x] `docker compose config --quiet` exited `0`
+## Remaining External / Deployment-Time Gates
+- [ ] Obtain written license/permission from original `Anish091718/aeromap-ai` author (no `LICENSE` file)
+- [ ] Complete legal review of **AGPL-3.0** obligations for OpenDroneMap, NodeODM, and MinIO
+- [ ] Configure TLS/HTTPS + HSTS + `COOKIE_SECURE=1` in Nginx
+- [ ] Run end-to-end ODM jobs on real open drone datasets (e.g., CC0-1.0 `odm_data_bellus` / `odm_data_aukerman`) & record wall time, RAM, reprojection error, and checkpoint RMSE
+- [ ] Install appropriately licensed `.onnx` building/road weights in `storage/models/` and validate georeferenced detections
+- [ ] Run backup & restore drill (`scripts/backup.sh` / `backup.ps1`) against live PostGIS + MinIO volumes
+- [ ] (Optional scale-out) Move `DroneHub` telemetry, sessions & rate limiter to Valkey/Redis before scaling `web` beyond 1 replica

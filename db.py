@@ -1,3 +1,5 @@
+import os
+import re
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -6,6 +8,158 @@ from datetime import datetime, timezone
 import config
 
 LATEST_SCHEMA_VERSION = 7
+
+_NO_ID_TABLES = {"schema_meta", "system_settings", "upload_sessions"}
+
+
+def db_backend() -> str:
+    url = os.environ.get("DATABASE_URL", config.DATABASE_URL).strip().lower()
+    if url.startswith("postgresql://") or url.startswith("postgresql+psycopg2://") or url.startswith("postgres://"):
+        return "postgresql"
+    return "sqlite"
+
+
+def _pg_dsn() -> str:
+    url = os.environ.get("DATABASE_URL", config.DATABASE_URL).strip()
+    return url.replace("postgresql+psycopg2://", "postgresql://", 1)
+
+
+def _translate_sql_to_pg(sql: str) -> tuple[str, bool]:
+    """Translate parameterized SQLite SQL into PostgreSQL/psycopg2 SQL safely."""
+    s = sql.strip()
+    # Replace SQLite INSERT OR IGNORE INTO -> INSERT INTO ... ON CONFLICT DO NOTHING
+    is_ignore = False
+    if re.match(r"^INSERT\s+OR\s+IGNORE\s+INTO\b", s, flags=re.I):
+        s = re.sub(r"^INSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", s, count=1, flags=re.I)
+        is_ignore = True
+    # Replace ? placeholders outside single-quoted string literals with %s
+    out = []
+    in_sq = False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "'":
+            out.append(ch)
+            if in_sq and i + 1 < len(s) and s[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_sq = not in_sq
+        elif ch == "?" and not in_sq:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    s = "".join(out).rstrip(";")
+    if is_ignore and "ON CONFLICT" not in s.upper():
+        s += " ON CONFLICT DO NOTHING"
+
+    wants_returning = False
+    m_ins = re.match(r"^INSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", s, flags=re.I)
+    if m_ins and m_ins.group(1).lower() not in _NO_ID_TABLES and "RETURNING" not in s.upper():
+        s += " RETURNING id"
+        wants_returning = True
+    return s, wants_returning
+
+
+def _sqlite_ddl_to_pg(script: str) -> list[str]:
+    stmts = []
+    for raw in script.split(";"):
+        st = raw.strip()
+        if not st:
+            continue
+        st = re.sub(r"INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT", "SERIAL PRIMARY KEY", st, flags=re.I)
+        st = re.sub(r"\bREAL\b", "DOUBLE PRECISION", st)
+        stmts.append(st)
+    return stmts
+
+
+class _PgRow:
+    """sqlite3.Row-compatible row supporting dict keys, numeric index, iteration, and dict()."""
+
+    __slots__ = ("_cols", "_vals", "_map")
+
+    def __init__(self, cols, vals):
+        self._cols = cols
+        self._vals = vals
+        self._map = dict(zip(cols, vals))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._vals[key]
+        return self._map[key]
+
+    def get(self, key, default=None):
+        return self._map.get(key, default)
+
+    def keys(self):
+        return self._cols
+
+    def __iter__(self):
+        return iter(self._vals)
+
+    def __len__(self):
+        return len(self._vals)
+
+    def __repr__(self):
+        return f"_PgRow({self._map!r})"
+
+
+class _PgCursor:
+    def __init__(self, cur, lastrowid=None):
+        self._cur = cur
+        self.lastrowid = lastrowid
+        self.rowcount = cur.rowcount
+
+    def _wrap(self, row):
+        if row is None:
+            return None
+        cols = [d.name for d in (self._cur.description or ())]
+        return _PgRow(cols, tuple(row))
+
+    def fetchone(self):
+        return self._wrap(self._cur.fetchone())
+
+    def fetchall(self):
+        cols = [d.name for d in (self._cur.description or ())]
+        return [_PgRow(cols, tuple(r)) for r in self._cur.fetchall()]
+
+    def __iter__(self):
+        for r in self.fetchall():
+            yield r
+
+
+class _PgConnWrapper:
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params=None):
+        if sql.strip().upper().startswith("PRAGMA"):
+            cur = self._conn.cursor()
+            return _PgCursor(cur)
+        pg_sql, wants_ret = _translate_sql_to_pg(sql)
+        cur = self._conn.cursor()
+        cur.execute(pg_sql, tuple(params) if params is not None else None)
+        lastrowid = None
+        if wants_ret:
+            row = cur.fetchone()
+            lastrowid = int(row[0]) if row and row[0] is not None else None
+        return _PgCursor(cur, lastrowid=lastrowid)
+
+    def executescript(self, script: str):
+        cur = self._conn.cursor()
+        for stmt in _sqlite_ddl_to_pg(script):
+            cur.execute(stmt)
+        return _PgCursor(cur)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
 
 BASE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -466,6 +620,20 @@ ADDITIVE_COLUMNS = {
 
 @contextmanager
 def db():
+    if db_backend() == "postgresql":
+        import psycopg2
+        raw = psycopg2.connect(_pg_dsn(), connect_timeout=10)
+        wrapper = _PgConnWrapper(raw)
+        try:
+            yield wrapper
+            wrapper.commit()
+        except Exception:
+            wrapper.rollback()
+            raise
+        finally:
+            wrapper.close()
+        return
+
     config.DATABASE.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(config.DATABASE, timeout=30.0)
     conn.execute("PRAGMA foreign_keys = ON")
@@ -479,6 +647,15 @@ def db():
 
 
 def _existing_columns(conn, table_name: str) -> set[str]:
+    if db_backend() == "postgresql":
+        rows = conn.execute(
+            """
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=?
+            """,
+            (table_name,),
+        ).fetchall()
+        return {row[0] for row in rows}
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table_name})")}
 
 
@@ -509,13 +686,18 @@ def _backup_database_if_needed():
 
 def init_db(recover_interrupted: bool = True):
     config.ensure_runtime_dirs()
-    _backup_database_if_needed()
+    is_pg = db_backend() == "postgresql"
+    if not is_pg:
+        _backup_database_if_needed()
 
     with db() as conn:
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-        except sqlite3.OperationalError:
-            pass
+        if is_pg:
+            conn.execute("CREATE EXTENSION IF NOT EXISTS postgis")
+        else:
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
         conn.executescript(BASE_SCHEMA)
 
         # Apply additive column upgrades safely for legacy DBs
@@ -523,9 +705,13 @@ def init_db(recover_interrupted: bool = True):
             existing = _existing_columns(conn, table)
             for col_name, col_def in cols:
                 if col_name not in existing:
-                    # SQLite cannot add a column with non-constant default like CURRENT_TIMESTAMP
-                    safe_def = col_def.replace(" DEFAULT CURRENT_TIMESTAMP", "")
-                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {safe_def}")
+                    if is_pg:
+                        pg_def = re.sub(r"\bREAL\b", "DOUBLE PRECISION", col_def, flags=re.I)
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {pg_def}")
+                    else:
+                        # SQLite cannot add a column with non-constant default like CURRENT_TIMESTAMP
+                        safe_def = col_def.replace(" DEFAULT CURRENT_TIMESTAMP", "")
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {safe_def}")
 
         conn.executescript(INDEXES_SCHEMA)
 

@@ -1,7 +1,7 @@
-# AeroMap Platform — Security Audit (Phase 9)
+# AeroMap Platform — Security Audit (Phase 9 Updated)
 
-**Date:** 2026-12-24  
-**Scope:** Full static + live-header audit across `*.py`, `static/js/*.js`, `templates/*.html`, `Dockerfile`, `docker-compose.yml`, and `nginx/nginx.conf`.
+**Date:** 2026-12-26  
+**Scope:** Full static, unit-test, and live Nginx/Compose security audit.
 
 ---
 
@@ -9,31 +9,19 @@
 
 | ID | Severity | Finding | Fix Applied | Verification |
 |---|---|---|---|---|
-| **SEC-01** | **High** | Stored/Reflected **XSS** in `static/js/live.js:85` (`alertBox.innerHTML` interpolated `a.code`/`a.message`) and `static/js/map_workspace.js:217` (`${lyr.name}` interpolated imported GIS layer filename) | Replaced with safe DOM `createElement` + `textContent` | `test_xss_sinks_removed_from_js` **PASS** |
-| **SEC-02** | **High** | **Broken Access Control (RBAC)** on `/api/nodes` (`POST`) and `/api/nodes/<id>` (`DELETE`) — any authenticated user (including `viewer`/`client`) could register/delete processing nodes | Enforced `has_permission(session.get("role"), "nodes.manage")` (`403` for non-admins); also guarded `POST /api/tasks/recover` with `tasks.manage` | `test_node_management_rbac_and_task_recovery` **PASS** |
-| **SEC-03** | **Medium** | **SSRF / Metadata Exposure** in `nodeodm_client.py:validate_nodeodm_url()` — allowed `169.254.169.254`, `metadata.google.internal`, link-local/unspecified IPs, and credential-embedded URLs | Blocked link-local, multicast, unspecified IPs, metadata hostnames, and embedded `user:pass@` URLs while preserving valid localhost/Docker/LAN NodeODM nodes | `test_nodeodm_ssrf_guard` **PASS** |
-| **SEC-04** | **Low** | **Duplicate HTTP Security Headers** behind Nginx (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` emitted twice) | Added `proxy_hide_header` directives in `nginx/nginx.conf` so each header is emitted exactly once | Compose config valid |
+| **SEC-01** | **High** | Unescaped `innerHTML` XSS sinks in `static/js/live.js` & `static/js/map_workspace.js` | Replaced with DOM `createElement` + `textContent` | `test_xss_sinks_removed_from_js` **PASS** |
+| **SEC-02** | **High** | Missing RBAC on `/api/nodes` (`POST`/`DELETE`) & `/api/tasks/recover` | Enforced `nodes.manage` / `tasks.manage` | `test_node_management_rbac_and_task_recovery` **PASS** |
+| **SEC-03** | **High** | Incomplete RBAC across project/upload/task/GIS/GCP/report/AI/spectral/thermal mutating routes (`OPEN-01`) | Added central `_MUTATING_ENDPOINT_PERMS` guard in `app.py` enforcing `ROLE_PERMISSIONS` across all 7 roles | `test_per_route_rbac_org_sharing_and_legacy_drone_token` **PASS** |
+| **SEC-04** | **High** | Organization isolation not enforced on project access (`OPEN-02`) | Stored `session["organization_id"]` on login; updated `owned_project_exists()` & `get_owned_project()` for owner + same-org `shared_with_org=1` (strictly `404` across orgs) | `test_per_route_rbac_org_sharing_and_legacy_drone_token` **PASS** |
+| **SEC-05** | **Medium** | SSRF / metadata exposure in `validate_nodeodm_url()` | Blocked `169.254.169.254`, `metadata.google.internal`, link-local/multicast/unspecified IPs, and embedded `user:pass@` URLs | `test_nodeodm_ssrf_guard` **PASS** |
+| **SEC-06** | **Medium** | Weak default passwords (`change_me`) & legacy static HMAC drone token (`OPEN-03`, `OPEN-06`) | Replaced Compose defaults with required `:?` interpolation (`POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`); disabled legacy static drone tokens in Compose via `ALLOW_LEGACY_DRONE_TOKEN=0` | Compose config valid + test **PASS** |
+| **SEC-07** | **Medium** | Missing `Content-Security-Policy` & CDN script dependency (`OPEN-05`) | Vendored Leaflet `1.9.4` + Leaflet.draw `1.0.4` locally; added strict `script-src 'self'` CSP (zero `unpkg.com`) | `test_offline_leaflet_and_csp_no_cdn_scripts` **PASS** + live `/api/health` |
+| **SEC-08** | **Low** | Duplicate HTTP security headers behind Nginx | Added `proxy_hide_header` directives in `nginx/nginx.conf` and reloaded live Nginx | Live `curl -i http://127.0.0.1:8080/api/health` verified |
 
 ---
 
-## 2. Open Security Findings (MUST Resolve Before Production)
-
-| ID | Severity | Finding | Remediation Required |
-|---|---|---|---|
-| **OPEN-01** | **High** | **Incomplete RBAC enforcement:** `require_permission()` is defined in `rbac.py` and `admin_routes.py` uses `@require_admin_role`, but project/upload/GIS/GCP/report/spectral/AI routes still check only `@login_required` + `owner_id=?`. A `viewer` or `client` can perform write actions on any project they own. | Apply explicit `require_permission()` decorators across all mutating endpoints in `app.py` and blueprints. |
-| **OPEN-02** | **High** | **Organization isolation not enforced:** `org_id`/`organization_id` appears in only 4 locations across `*.py`; `_owns()` checks `owner_id=?` only, preventing true multi-user organization sharing/isolation. | Enforce `organization_id` scoping + project ACL table across all project queries. |
-| **OPEN-03** | **Medium** | **Fallback credentials in `docker-compose.yml`:** `${POSTGRES_PASSWORD:-change_me}` and `${MINIO_ROOT_PASSWORD:-change_me_minio}` provide weak defaults if `.env` omits them. | Switch to required syntax (`${POSTGRES_PASSWORD:?required}`) in production Compose override. |
-| **OPEN-04** | **Medium** | **No TLS/HTTPS termination in `nginx/nginx.conf`:** Listens on HTTP port `80` only; browser GPS (`/live`) and `COOKIE_SECURE=1` require HTTPS outside `localhost`. | Terminate TLS via Certbot/reverse proxy and enable HSTS + `COOKIE_SECURE=1`. |
-| **OPEN-05** | **Medium** | **Remaining `innerHTML` review:** `11` remaining `innerHTML` lines (static strings / templates in `map_workspace.js`, `mesh_viewer.js`, `pointcloud_viewer.js`) should be audited/converted as defense-in-depth alongside a strict `Content-Security-Policy` header. | Add CSP header and finish DOM-API migration. |
-| **OPEN-06** | **Low** | **Legacy HMAC drone token (`make_drone_token`)** is non-revocable unless `SECRET_KEY` rotates (revocable `am_*` tokens exist in Phase 7). | Deprecate legacy static token in favor of revocable `drone_api_tokens`. |
-| **OPEN-07** | **Low** | **Rate limiter & session state are in-memory** — not shared across multiple Gunicorn workers or replicas. | Move rate limiting to Valkey/Redis and configure shared session store. |
-
----
-
-## 3. Clean Static Checks Verified
-- `shell=True`: **0 occurrences** (only a comment in `processing_config.py`)
-- `eval(` / `exec(` / `pickle.loads` / `yaml.load(`: **0 occurrences**
-- Raw unparameterized SQL f-strings with user input: **0** (`db.py` uses internal schema constants; `task_queue.py` uses parameterized `?` values with hardcoded column keys from callers)
-- `|safe` / `Markup(` in Jinja templates: **0 occurrences**
-- Path traversal: `safe_child_path()` + Zip Slip guard in `_safe_extract_zip()` active
-- CSRF: Enabled globally (`X-CSRF-Token` / form field) except token-authenticated `/api/drone/push`
+## 2. Remaining Deployment-Time Security Items
+- **TLS / HTTPS (`OPEN-04`):** Configure SSL certificates (e.g., Certbot / reverse proxy), HSTS, and `COOKIE_SECURE=1` before exposing port `80`/`443` publicly.
+- **CSP `'unsafe-inline'` hardening:** Move remaining inline Jinja scripts to static JS modules to eventually drop `'unsafe-inline'`.
+- **Redis-backed rate limiter:** Currently in-memory (safe under Gunicorn `--workers 1 --threads 8`); migrate to Valkey/Redis before scaling to multiple `web` replicas.
+- **Inactive user check:** Verified active on `/login` (`is_active == 1`).

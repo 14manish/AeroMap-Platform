@@ -2,6 +2,14 @@
 
 ## Unreleased — `dev/platform-upgrade`
 
+### Phase 9 (Part 2) — Live PostGIS/MinIO/Celery Wiring, Full RBAC/Org Isolation, Split-Merge & Offline Leaflet (2026-12-26)
+- **Live PostgreSQL 16 / PostGIS 3.4.3 Runtime (`db.py`):** Added transparent psycopg2 adapter with SQLite→PG SQL translator (no silent SQLite fallback when `DATABASE_URL` is configured). Verified live `database.backend: "postgresql"`, `schema_version: 7`, **26 public relations** (25 AeroMap tables + `spatial_ref_sys`).
+- **Live MinIO S3 Storage (`storage_backend.py`, `app.py`):** Added `ensure_bucket()` + `put_file()` + upload S3 mirroring; verified live `storage.backend: "s3"`, bucket `aeromap`, `put/exists/get/delete` round-trip.
+- **Live Celery + Valkey Dispatch (`task_queue.py`, `Dockerfile`, `docker-compose.yml`):** Added `CELERY_ENABLED=1` dispatch, fixed `PYTHONPATH=/app`, switched Gunicorn to `--workers 1 --threads 8`, required Compose secrets (`:?`), and set `ALLOW_LEGACY_DRONE_TOKEN=0`. Verified `aeromap-worker` **`healthy`** and live `check_node_task.delay(2)` → `{'ok': True, 'node_id': 2, 'status': 'online'}`.
+- **Security & Offline Hardening (`app.py`, `security.py`, `static/vendor/`, `templates/*.html`):** Added central `_MUTATING_ENDPOINT_PERMS` RBAC guard, `organization_id` + `shared_with_org` scoping, strict CSP (`script-src 'self'`), and vendored Leaflet `1.9.4` + Leaflet.draw `1.0.4` locally (zero `unpkg.com`). Reloaded Nginx (zero duplicate headers).
+- **Large Dataset Split-and-Merge (`processing_config.py`):** Added live-ODM-3.5.6-verified `split`, `split-overlap`, `sfm-algorithm`, `auto-boundary-distance`, `orthophoto-kmz`, `tiles`, `3d-tiles`, plus `Large Dataset (Split-Merge)` preset (8 presets / 28 options).
+- **Tests:** Added `tests/test_phase9_full.py` (40 total tests across the suite).
+
 ### Phase 9 — Production Readiness Audit & Hardening (In Progress — 2026-12-24)
 - **Independent Live-Stack Audit:** Confirmed `32/32` HTML pages return HTTP `200`, `154` routes, live NodeODM `2.2.4` / ODM `3.5.6`, PostGIS `3.4.3`, and Valkey `PONG`. Flagged critical production gaps honestly: `aeromap-web` still runs SQLite v6 + local storage (`aeromap-postgis` has 0 app tables), `celery_app.py` is not dispatched by `task_queue.py`, `aeromap-worker` lacked a Celery healthcheck, `storage/models/` is empty, and `0` real drone datasets are present.
 - **Security Fixes:** Removed unescaped `innerHTML` XSS sinks in `static/js/live.js` and `static/js/map_workspace.js`; enforced `nodes.manage` RBAC on `POST /api/nodes` & `DELETE /api/nodes/<id>` and `tasks.manage` on `POST /api/tasks/recover`; added SSRF guard (link-local/metadata/credentials) in `nodeodm_client.py`; removed duplicate security headers in `nginx/nginx.conf`.

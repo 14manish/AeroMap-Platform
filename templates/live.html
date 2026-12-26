@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Live drone - AeroMap AI{% endblock %}
-{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">{% endblock %}
 {% block body_class %}fullpage{% endblock %}
 {% block main %}
 <div class="split">
@@ -82,7 +82,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script>window.LIVE_CFG = {{ cfg|tojson }};</script>
 <script src="{{ url_for('static', filename='js/live.js') }}"></script>
 {% endblock %}

@@ -6,6 +6,10 @@ BASE_DIR = Path(__file__).resolve().parent
 
 DATABASE = BASE_DIR / "database" / "users.db"
 DATABASE_BACKUP_DIR = BASE_DIR / "database" / "backups"
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+CELERY_ENABLED = os.environ.get("CELERY_ENABLED", "0").strip() == "1"
+ALLOW_LEGACY_DRONE_TOKEN = os.environ.get("ALLOW_LEGACY_DRONE_TOKEN", "1").strip() == "1"
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
 
 # Legacy paths preserved for compatibility
 UPLOAD_FOLDER = BASE_DIR / "static" / "uploads"

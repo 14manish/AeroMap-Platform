@@ -28,6 +28,7 @@ from odm_processor import check_docker_odm_status, dataset_dir
 from pipeline import is_running, start_processing, start_tiles_only
 from processing_config import PRESETS, public_catalog
 from rbac import has_permission
+from storage_backend import _project_key, get_storage_backend
 from raster_processor import capabilities, generate_dem_tiles, inspect_geotiff
 from security import (
     apply_security_headers,
@@ -61,6 +62,8 @@ app.config["SESSION_COOKIE_SECURE"] = config.COOKIE_SECURE
 
 config.ensure_runtime_dirs()
 init_db()
+if os.environ.get("STORAGE_BACKEND", "local").strip().lower() in ("s3", "minio"):
+    get_storage_backend().ensure_bucket()
 
 app.jinja_env.globals["csrf_token"] = get_csrf_token
 app.jinja_env.globals["app_caps"] = capabilities
@@ -72,10 +75,65 @@ app.register_blueprint(ai_bp)
 app.register_blueprint(phase7_bp)
 
 
+_MUTATING_ENDPOINT_PERMS = {
+    "projects": "projects.create",
+    "duplicate_project": "projects.create",
+    "edit_project": "projects.edit",
+    "archive_project": "projects.edit",
+    "delete_project": "projects.delete",
+    "upload": "images.upload",
+    "api_upload_init": "images.upload",
+    "api_upload_chunk": "images.upload",
+    "api_upload_complete": "images.upload",
+    "delete_project_image": "images.upload",
+    "generate_orthomosaic": "tasks.manage",
+    "api_project_tasks": "tasks.manage",
+    "api_task_cancel": "tasks.manage",
+    "api_task_retry": "tasks.manage",
+    "api_tasks_recover": "tasks.manage",
+    "api_nodes": "nodes.manage",
+    "api_node_check": "nodes.manage",
+    "api_node_delete": "nodes.manage",
+    "save_measurement": "gis.edit",
+    "gis.api_measurements_create": "gis.edit",
+    "gis.api_measurement_item": "gis.edit",
+    "gis.api_annotations": "gis.edit",
+    "gis.api_annotation_delete": "gis.edit",
+    "gis.api_gis_layers": "gis.edit",
+    "gis.api_gis_layer_delete": "gis.edit",
+    "gis.api_terrain_contours": "gis.edit",
+    "survey_bp.api_gcp": "gcp.manage",
+    "survey_bp.api_gcp_item": "gcp.manage",
+    "survey_bp.api_gcp_import": "gcp.manage",
+    "survey_bp.api_gcp_check_dem": "gcp.manage",
+    "survey_bp.api_comparisons": "gis.edit",
+    "survey_bp.api_comparison_delete": "gis.edit",
+    "survey_bp.api_reports": "reports.generate",
+    "survey_bp.api_report_delete": "reports.generate",
+    "ai_bp.api_ai_image_audit": "gis.edit",
+    "ai_bp.api_ai_detect_stockpiles": "gis.edit",
+    "ai_bp.api_ai_detect_changes": "gis.edit",
+    "ai_bp.api_ai_detect_ml": "gis.edit",
+    "ai_bp.api_ai_models_upload": "nodes.manage",
+    "ai_bp.api_ai_models_delete": "nodes.manage",
+    "phase7_bp.api_spectral": "gis.edit",
+    "phase7_bp.api_thermal": "gis.edit",
+    "phase7_bp.api_drone_flights_save": "drone.live",
+    "drone_connect": "drone.live",
+    "drone_disconnect": "drone.live",
+}
+
+
 @app.before_request
 def _csrf_guard():
     if not validate_csrf():
         return csrf_error_response()
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and "user_id" in session:
+        req_perm = _MUTATING_ENDPOINT_PERMS.get(request.endpoint)
+        if req_perm and not has_permission(session.get("role"), req_perm):
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({"ok": False, "error": f"Insufficient permissions (requires '{req_perm}')."}), 403
+            return f"Forbidden: requires '{req_perm}' permission.", 403
 
 
 @app.after_request
@@ -98,16 +156,42 @@ def login_required(view):
 
 
 def owned_project_exists(conn, project_id: int) -> bool:
+    uid = session["user_id"]
+    org_id = session.get("organization_id")
+    role = (session.get("role") or "").lower()
+    if role == "super_admin":
+        return conn.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is not None
+    if org_id is not None:
+        return conn.execute(
+            """
+            SELECT 1 FROM projects
+            WHERE id=? AND (owner_id=? OR (COALESCE(shared_with_org,0)=1 AND organization_id=?))
+            """,
+            (project_id, uid, org_id),
+        ).fetchone() is not None
     return conn.execute(
         "SELECT 1 FROM projects WHERE id=? AND owner_id=?",
-        (project_id, session["user_id"]),
+        (project_id, uid),
     ).fetchone() is not None
 
 
 def get_owned_project(conn, project_id: int):
+    uid = session["user_id"]
+    org_id = session.get("organization_id")
+    role = (session.get("role") or "").lower()
+    if role == "super_admin":
+        return conn.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+    if org_id is not None:
+        return conn.execute(
+            """
+            SELECT * FROM projects
+            WHERE id=? AND (owner_id=? OR (COALESCE(shared_with_org,0)=1 AND organization_id=?))
+            """,
+            (project_id, uid, org_id),
+        ).fetchone()
     return conn.execute(
         "SELECT * FROM projects WHERE id=? AND owner_id=?",
-        (project_id, session["user_id"]),
+        (project_id, uid),
     ).fetchone()
 
 
@@ -162,6 +246,16 @@ def _store_and_index_image(conn, project_id: int, src_path: Path, original_name:
     is_dup = 1 if dup_row else 0
     dup_of = int(dup_row["id"]) if dup_row else None
 
+    backend_label = "private"
+    storage = get_storage_backend()
+    if storage.name == "s3":
+        storage.put_file(
+            _project_key(project_id, "uploads", src_path.name),
+            src_path,
+            content_type=info["mime_type"] or "application/octet-stream",
+        )
+        backend_label = "s3"
+
     cur = conn.execute(
         """
         INSERT INTO project_images (
@@ -171,7 +265,7 @@ def _store_and_index_image(conn, project_id: int, src_path: Path, original_name:
             quality_score, blur_score, overexposed_pct, underexposed_pct,
             exposure_status, is_duplicate, duplicate_of_id, storage_backend
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'private')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             project_id, src_path.name, (original_name or src_path.name)[:200],
@@ -180,7 +274,7 @@ def _store_and_index_image(conn, project_id: int, src_path: Path, original_name:
             info["camera_make"], info["camera_model"], info["focal_length"],
             info["captured_at"], info["exif_json"], info["quality_score"],
             info["blur_score"], info["overexposed_pct"], info["underexposed_pct"],
-            info["exposure_status"], is_dup, dup_of,
+            info["exposure_status"], is_dup, dup_of, backend_label,
         ),
     )
     return {
@@ -366,14 +460,15 @@ def login():
         password = request.form.get("password", "")
         with db() as conn:
             user = conn.execute(
-                "SELECT id, username, password, role FROM users WHERE email=?",
+                "SELECT id, username, password, role, organization_id, is_active FROM users WHERE email=?",
                 (email,),
             ).fetchone()
-        if user and check_password_hash(user["password"], password):
+        if user and (user["is_active"] is None or int(user["is_active"]) == 1) and check_password_hash(user["password"], password):
             session.clear()
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             session["role"] = user["role"] or "user"
+            session["organization_id"] = user["organization_id"]
             get_csrf_token()
             log_audit(user["id"], "auth.login", "user", user["id"], ip_address=client_ip())
             return redirect(url_for("dashboard"))
@@ -1822,6 +1917,8 @@ def make_drone_token(user_id):
 
 
 def user_from_drone_token(token):
+    if not config.ALLOW_LEGACY_DRONE_TOKEN:
+        return None
     try:
         user_id, _ = token.split(".", 1)
         user_id = int(user_id)

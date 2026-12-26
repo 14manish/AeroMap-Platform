@@ -48,6 +48,13 @@ class LocalStorageBackend:
             return 0
         return sum(f.stat().st_size for f in base.rglob("*") if f.is_file())
 
+    def put_file(self, key: str, src_path: Path, content_type: str = "application/octet-stream") -> str:
+        return self.put_bytes(key, Path(src_path).read_bytes(), content_type=content_type)
+
+    def ensure_bucket(self) -> dict:
+        self.root.mkdir(parents=True, exist_ok=True)
+        return {"backend": "local", "ok": True}
+
     def health(self) -> dict:
         return {"backend": "local", "ok": self.root.exists(), "root": str(self.root)}
 
@@ -100,6 +107,23 @@ class S3StorageBackend:
             for obj in page.get("Contents") or []:
                 total += int(obj.get("Size", 0))
         return total
+
+    def put_file(self, key: str, src_path: Path, content_type: str = "application/octet-stream") -> str:
+        self.client.upload_file(
+            str(src_path),
+            self.bucket,
+            key,
+            ExtraArgs={"ContentType": content_type},
+        )
+        return key
+
+    def ensure_bucket(self) -> dict:
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+            return {"backend": "s3", "ok": True, "bucket": self.bucket, "created": False}
+        except Exception:
+            self.client.create_bucket(Bucket=self.bucket)
+            return {"backend": "s3", "ok": True, "bucket": self.bucket, "created": True}
 
     def health(self) -> dict:
         try:

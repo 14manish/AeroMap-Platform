@@ -23,6 +23,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     celery redis boto3
 
 COPY . .
+ENV PYTHONPATH=/app
 
 RUN mkdir -p database/backups storage/uploads storage/chunks storage/assets storage/tiles odm_datasets
 
@@ -31,4 +32,4 @@ EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD curl -fsS http://127.0.0.1:5000/api/health || exit 1
 
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--threads", "4", "--timeout", "300", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "8", "--timeout", "300", "app:app"]

@@ -2,7 +2,7 @@
 {% block title %}GCP & Accuracy - AeroMap AI{% endblock %}
 {% block topbar_title %}Ground Control Points &amp; Survey Accuracy{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
 {% endblock %}
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
@@ -102,7 +102,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script>
 (() => {
   document.getElementById('proj-select').addEventListener('change', e => {

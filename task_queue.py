@@ -324,11 +324,22 @@ class TaskQueueManager:
                 ).fetchall()
             }
         return {
+            "mode": "celery" if config.CELERY_ENABLED else "thread",
             "active_task_ids": active_ids,
             "queued_in_memory": self._q.qsize(),
             "max_concurrency": config.MAX_CONCURRENT_TASKS,
             "counts": counts,
         }
+
+    def _dispatch(self, task_id: int):
+        if config.CELERY_ENABLED:
+            from celery_app import execute_processing_task
+            execute_processing_task.delay(int(task_id))
+            return
+        with self._lock:
+            self._cancel_events[task_id] = threading.Event()
+        self.ensure_started()
+        self._q.put(task_id)
 
     def recover_interrupted_tasks(self) -> dict:
         """Reconcile tasks left in-progress across an application restart.
@@ -404,12 +415,9 @@ class TaskQueueManager:
             )
             task_id = int(cur.lastrowid)
 
-        add_task_log(task_id, f"Task queued on node '{node['name']}' ({node['node_type']}) with preset '{preset_key}'.")
+        add_task_log(task_id, f"Task queued on node '{node['name']}' ({node['node_type']}) with preset '{preset_key}' ({'celery' if config.CELERY_ENABLED else 'thread'}).")
         set_status(project_id, "Processing", 0)
-        with self._lock:
-            self._cancel_events[task_id] = threading.Event()
-        self.ensure_started()
-        self._q.put(task_id)
+        self._dispatch(task_id)
         return task_id
 
     def enqueue_tiles_task(self, project_id: int, user_id: int | None, ortho_path: Path, asset_id: int | None = None) -> int:
@@ -432,10 +440,7 @@ class TaskQueueManager:
             task_id = int(cur.lastrowid)
         add_task_log(task_id, f"Queued tile generation for {Path(ortho_path).name}.")
         set_status(project_id, "Processing", 0)
-        with self._lock:
-            self._cancel_events[task_id] = threading.Event()
-        self.ensure_started()
-        self._q.put(task_id)
+        self._dispatch(task_id)
         return task_id
 
     def cancel_task(self, task_id: int) -> tuple[bool, str]:

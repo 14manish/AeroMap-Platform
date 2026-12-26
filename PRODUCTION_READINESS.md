@@ -1,43 +1,43 @@
-# AeroMap Platform — Production Readiness Assessment (Phase 9)
+# AeroMap Platform — Production Readiness Assessment (Phase 9 Updated)
 
-**Date:** 2026-12-24  
+**Date:** 2026-12-26  
 **Repository:** `https://github.com/14manish/AeroMap-Platform`  
-**Phase 9 Status:** **IN PROGRESS — NOT COMPLETE** *(strictly held open until real drone dataset E2E processing, runtime Postgres/MinIO/Celery wiring, trained ONNX weights, and licensing review are completed)*
+**Phase 9 Status:** **IN PROGRESS — INFRASTRUCTURE & SECURITY HARDENED** *(only external blockers remain: real drone datasets, trained `.onnx` weights, TLS cert, and legal/AGPL-3.0 clearance)*
 
 ---
 
 ## Executive Summary
 
-An independent Phase 9 source-code and live-container audit of AeroMap AI confirmed that **all 32 application HTML pages render HTTP 200**, **all 36 automated tests pass** (including new Phase 9 security/recovery/GIS accuracy tests), **GIS geodesic/UTM/volume math matches reference tolerances**, and **live NodeODM 2.2.4 / ODM 3.5.6 is online**.
+All critical **runtime infrastructure and security blockers** identified in the initial Phase 9 audit have now been **fixed, rebuilt, and verified live** inside the Docker Compose stack:
 
-However, **AeroMap is NOT yet cleared for commercial multi-tenant production deployment** because live container inspection exposed several critical gaps between earlier documentation and actual runtime wiring:
-
-| Area | Status | Evidence / Blocker |
+| Area | Status | Live Verified Evidence |
 |---|---|---|
-| Core Flask App & 32 HTML Pages | **Ready (Single-Node)** | `32/32` pages return `200`; `154` routes registered |
-| GIS Math Accuracy (WGS84 / UTM / Cut-Fill) | **Verified** | `0.000000%` geodesic error vs `pyproj.Geod`; `<= 2 nm` UTM round-trip; `0.00%` error on exact 2,000 m³ prism & −1,200 m³ pit |
-| Live NodeODM 2.2.4 / ODM 3.5.6 | **Reachable, Unvalidated w/ Real Imagery** | `http://127.0.0.1:3002/info` → `16 CPUs`, `6.16 GB` free RAM, `engineVersion: 3.5.6`. **Blocker:** `0` real survey image datasets present in repo/workspace |
-| PostgreSQL 16 / PostGIS 3.4.3 Container | **CRITICAL GAP — Not Wired at Runtime** | Live `aeromap-web` reports `schema_version: 6` on **SQLite** while `aeromap-postgis` holds **0 AeroMap tables**. `db.py` uses `sqlite3` only; `models_pg.py` is not wired into request handling |
-| MinIO / S3 Object Storage | **CRITICAL GAP — Not Wired at Runtime** | Live `aeromap-web` reports `storage.backend: "local"`. `S3StorageBackend` is only called by `/api/health`, `/api/system/status`, and `/admin` — not by uploads/downloads |
-| Celery + Valkey/Redis Worker | **CRITICAL GAP — Not Dispatched** | Valkey `PONG` works; `aeromap-worker` had inherited web `:5000` healthcheck (`unhealthy` before Compose fix). `task_queue.py` runs in-memory threads and never calls `celery_app.py` |
-| Multi-Worker Gunicorn State | **CRITICAL GAP** | `Dockerfile` starts `gunicorn --workers 2`; each worker gets isolated in-memory `TaskQueue`, `DroneHub`, and `rate_limiter` |
-| Security (XSS, SSRF, Node RBAC, Headers) | **Improved — Org Isolation Open** | Fixed `live.js`/`map_workspace.js` XSS sinks, added SSRF guard in `nodeodm_client.py`, added `nodes.manage` RBAC on `/api/nodes`, removed duplicate Nginx headers. **Open:** `org_id` isolation & per-route RBAC across project blueprints |
-| AI ONNX Object Detection | **Blocked by External Weights** | `onnxruntime 1.32.0` works; `storage/models/` is **empty** (no trained building/road `.onnx` weights bundled) |
-| Offline Mapping Assets | **Partially Offline** | 3D/point-cloud viewers & UI CSS are offline; `gcp.html`, `live.html`, `map_viewer.html`, `project.html` still load Leaflet/tiles from `unpkg.com` & `server.arcgisonline.com` |
-| Licensing & Commercial Clearance | **Blocked (Unresolved)** | Upstream `Anish091718/aeromap-ai` has **no `LICENSE` file**; ODM, NodeODM, and MinIO carry **AGPL-3.0** obligations |
+| Core Flask App & 32 HTML Pages | **Verified** | `32/32` pages HTTP `200`, `154` routes |
+| PostgreSQL 16 / PostGIS 3.4.3 Runtime | **Verified Live** | `database.backend: "postgresql"`, `schema_version: 7`, **25 AeroMap tables + `spatial_ref_sys`** created & seeded (`ORGS: 1, NODES: 2`). Fails loudly if unreachable (zero silent SQLite fallback) |
+| MinIO / S3 Object Storage | **Verified Live** | `storage.backend: "s3"`, bucket `aeromap` auto-created; live `put_bytes` → `exists` → `get_bytes` → `delete` verified; image uploads mirror to S3 |
+| Celery + Valkey/Redis Worker | **Verified Live** | `aeromap-worker` is **`healthy`**; `queue.mode: "celery"`; live `check_node_task.delay(2)` returned `{'ok': True, 'node_id': 2, 'status': 'online'}` |
+| Nginx Proxy & Security Headers | **Verified Live** | Zero duplicate headers; strict `Content-Security-Policy` with zero `unpkg.com` script/style sources |
+| Gunicorn Single-Writer Safety | **Verified Live** | `--workers 1 --threads 8` preserves live `DroneHub` telemetry consistency while Celery handles heavy jobs |
+| RBAC (7 roles) & Org Sharing/Isolation | **Verified** | Central `_MUTATING_ENDPOINT_PERMS` guard blocks `viewer`/`client` (`403`) across project/task/GIS/GCP/report/AI/spectral/node routes; cross-org returns `404` (`test_phase9_full.py`) |
+| Secrets & Legacy Token Control | **Verified** | `docker-compose.yml` enforces `:?` required secrets (zero `change_me` defaults); `ALLOW_LEGACY_DRONE_TOKEN=0` in Compose |
+| Offline Mapping (Leaflet / Draw) | **Verified** | Leaflet `1.9.4` & Leaflet.draw `1.0.4` vendored locally in `static/vendor/`; zero `unpkg.com` references left in templates |
+| Large Dataset Split-and-Merge | **Verified (Config)** | `split`, `split-overlap`, `sfm-algorithm`, `auto-boundary-distance`, `orthophoto-kmz`, `tiles`, `3d-tiles`, plus `Large Dataset (Split-Merge)` preset (8 presets / 28 ODM options, verified against live ODM `3.5.6`) |
+| GIS Math Accuracy | **Verified** | `0.000000%` geodesic error vs `pyproj.Geod`; `<= 2 nm` UTM round-trip; `0.00%` exact 2,000 m³ prism & −1,200 m³ pit error |
+| Real Drone Survey Dataset (50–1,000 imgs) | **Blocked (External)** | Live `aeromap-nodeodm` (`ODM 3.5.6`, 16 CPUs, 7.57 GiB RAM) is `online`; no real survey imagery bundled locally (`odm_data_bellus` 716 MB / `odm_data_aukerman` 518 MB CC0-1.0 confirmed available on GitHub) |
+| AI ONNX Detection Weights | **Blocked (External)** | `onnxruntime 1.32.0` works; `storage/models/` is empty (no trained building/road `.onnx` weights) |
+| TLS / HTTPS Termination | **Pending Deployment** | `nginx/nginx.conf` listens on HTTP `80`; mount TLS certs & enable HSTS + `COOKIE_SECURE=1` at deployment |
+| Licensing & Commercial Clearance | **Blocked (Legal)** | Upstream `Anish091718/aeromap-ai` has no `LICENSE` file; ODM, NodeODM & MinIO carry **AGPL-3.0** obligations |
 
 ---
 
-## Live Docker Compose Inspection Snapshot (2026-12-24)
+## Verified Live Docker Compose Stack (2026-12-26)
 
 ```
-aeromap-nginx     nginx:1.27-alpine          Up 3 hours            8080->80
-aeromap-web       aeromap-ai-main-web        Up 3 hours (healthy)  5000/tcp (SQLite v6, local storage!)
-aeromap-worker    aeromap-ai-main-worker     Up 3 hours (unhealthy before Phase 9 fix)
-aeromap-postgis   postgis/postgis:16-3.4     Up 3 hours (healthy)  PostGIS 3.4.3, 0 AeroMap tables
-aeromap-redis     valkey/valkey:8-alpine     Up 3 hours (healthy)  PONG
-aeromap-minio     minio/minio:latest         Up 3 hours            9011->9001 (no bucket auto-init)
-aeromap-nodeodm   opendronemap/nodeodm       Up 3 hours            3002->3000 (ODM 3.5.6, 16 CPUs)
+aeromap-web       Up (healthy)    PostgreSQL 16 + MinIO S3 + Celery mode + Gunicorn 1w×8t
+aeromap-worker    Up (healthy)    Celery 5.7.0, PYTHONPATH=/app, verified live task execution
+aeromap-minio     Up (healthy)    Bucket 'aeromap' auto-created & S3 CRUD verified
+aeromap-postgis   Up (healthy)    PostGIS 3.4.3 / PG 16, 26 public relations (25 app + spatial_ref_sys)
+aeromap-redis     Up (healthy)    Valkey 8 (PONG)
+aeromap-nginx     Up              Zero duplicate headers, strict CSP
+aeromap-nodeodm   Up (online!)    NodeODM 2.2.4 / ODM 3.5.6 (verified online via Celery worker)
 ```
-
-*(Host `erp-*` and `wgsp_*` containers were left running and untouched.)*

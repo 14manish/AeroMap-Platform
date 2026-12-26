@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, sessio
 from werkzeug.security import generate_password_hash
 
 import config
-from db import LATEST_SCHEMA_VERSION, db
+from db import LATEST_SCHEMA_VERSION, db, db_backend
 from raster_processor import capabilities
 from rbac import ROLES, ROLE_LABELS, ROLE_PERMISSIONS, require_admin_role
 from security import client_ip, log_audit
@@ -43,7 +43,7 @@ def api_health():
     ok = db_ok and sh.get("ok", False)
     return jsonify({
         "status": "ok" if ok else "degraded",
-        "database": {"ok": db_ok, "schema_version": schema_ver},
+        "database": {"backend": db_backend(), "ok": db_ok, "schema_version": schema_ver},
         "storage": {"backend": storage.name, "ok": sh.get("ok", False)},
         "queue": task_queue.snapshot(),
     }), (200 if ok else 503)

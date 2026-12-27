@@ -76,3 +76,7 @@
 - **UI Polish Fixed & Re-Verified:** Single-line `GeoJSON / SHP / Approve / Reject` actions, limitation hover tooltip, accessible `<label for>` attributes, lightweight `overlay_layers` payload (no embedded GeoJSON blobs in HTML), and `viewer` RBAC `403` fix on model upload/delete.
 - **Offline / Console Audit (Post-Rebuild):** **0 console messages** (0 JS errors, 0 a11y warnings), **0 HTTP 4xx/5xx**, **0 external internet requests** (`37/37` requests hit `127.0.0.1:8080` or `data:`).
 - **Verified Screenshots:** `steps/565/media_0.png` (registry + 3 cards), `steps/598/media_0.png` (all 3 overlays), `steps/603/media_0.png` (Buildings + Roads only), `steps/622/media_0.png` (initial history table), `steps/656/media_0.png` (polished single-line Actions table).
+
+## 6. V1.1 Release Smoke Verification (2026-12-27)
+- **Live Backend & Page Check (`aeromap-web` + Nginx):** `/api/health` HTTP `200` (`postgresql` v7, `s3`, `celery`), Celery worker `pong`, `18/18` authenticated HTML pages HTTP `200` (`0` CDN leaks), all 5 Nginx security headers confirmed, `2,393 B` PDF report confirmed, all 3 AI analyses persisted across overnight restart (`#1 approved`, `#2/#3 pending`), RBAC `viewer` (`403`/`403`/`403`) and cross-user isolation (`404`).
+- **Browser Subagent Note:** Zero code changes occurred between `882ae65` live Chrome QA (Section 5 above, 2026-12-26) and `v1.1.0-internal`. A fresh post-restart Chrome attach attempt on 2026-12-27 could not connect because Chrome remote debugging was not active after the host restart (`DevToolsActivePort` missing).

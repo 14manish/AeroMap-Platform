@@ -15,7 +15,7 @@
 - [x] **XSS (`live.js`/`map_workspace.js`) & NodeODM SSRF guards verified**
 - [x] **ODM `3.5.6` split-merge options (`8 presets / 28 options`)**
 - [x] **GIS reference accuracy verified** (`0.000000%` geodesic error, `<= 2 nm` UTM round-trip, `0.00%` exact prism/pit volume)
-- [x] **`32/32` HTML pages HTTP `200`, `162` Flask routes, & `48/48` pytest suite passing**
+- [x] **`32/32` HTML pages HTTP `200`, `162` Flask routes, & `51/51` pytest suite passing (`1` pre-existing warning, `402.57s`)**
 - [x] **Third-party licence notices preserved** (`THIRD_PARTY_LICENSES.md`)
 - [x] **Real-world Aukerman (`CC0-1.0`, 50 images) E2E ODM 3.5.6 processing & output validation** *(Run #6 `238.53 s`, Run #7 `907.95 s`, **Native Project `#2` Task `#2` `587.47 s`**, **Native Full-Res 18 MP Pilot Project `#3` Task `#3` `931 s` / `~17.36 GiB` peak / 9/9 auto-registered assets / 6/6 exports HTTP `200` — survived server restart!**)*
 - [x] **Offline dependency audit** *(`20/20` rendered pages, `0` external `<script>`/`<link>` leaks, `14/14` local endpoints HTTP `200`)*
@@ -27,7 +27,11 @@
 - [x] **Interactive Chrome QA across real Project `#1` & `#2` outputs**
 
 ## Remaining External / Optional Items
-- [ ] Install license-cleared trained `.onnx` building/road model weights in `storage/models/` for internal AI inference
+- [x] **3 MIT-licensed trained `.onnx` models installed in persistent volume `aeromap-ai-main_aeromap_storage:/app/storage/models` (`162.32 MiB`, 3-way SHA-256 verified, isolated backup/restore drill passed, live Chrome `/ai/1` verified)**
+- [x] **True kernel `--network none` offline verification passed** *(DSM, 629 contours, OBJ, 2.64M-pt LAZ, 3 AI detections + overlays + GeoJSON/SHP, MBTiles; multi-service Docker bridge verified locally)*
+- [x] **Release `v1.1.0-internal` docs complete** *(`RELEASE_NOTES_V1.1.md`, `FEATURE_SPECIFICATION.md`, `AI_MODEL_INSTALLATION_GUIDE.md`, `AI_MODEL_BACKUP_RESTORE_GUIDE.md`, `FIELD_TESTING_CHECKLIST.md`)*
+- [ ] Execute actual Wingspann drone field flights & independent survey/AI ground-truth validation (`FIELD_TESTING_CHECKLIST.md`)
+- [ ] Run side-by-side WebODM container benchmark on identical 50 Aukerman images (`WEBODM_BENCHMARK_REPORT.md`)
 - [ ] Mount trusted internal LAN TLS certificate (HTTPS) in Nginx + `COOKIE_SECURE=1` at deployment
 - [ ] Optional regional MBTiles basemaps for completely air-gapped field laptops
 - [ ] Optional progressive `100` / `500` / `1,000` image tests on ≥32 GB RAM internal workstation

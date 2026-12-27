@@ -57,3 +57,13 @@
   - `0.90` → `2` buildings, `243.70 m²` (mean conf `0.9989`, `1.82 s`)
 - **Alternate Models Inside Container (`max_dim=1024`):** `SegFormer-B0` `0.70 s` (`0` rural buildings — expected domain shift), `Massachusetts Roads U-Net` `5.19 s`, `ExG RGB` `0.13 s` (`72,900.11 m²`, `85.86%`).
 - **RBAC Enforcement Fixed (`app.py`):** Fixed `api_ai_models_upload`/`delete` typo → `api_ai_model_upload`/`delete`; confirmed `viewer` receives **HTTP `403`** on both endpoints.
+
+---
+
+## 5. V1.1 Checksum, Persistence & Offline Backup/Restore Verification (2026-12-27)
+- **3-Way SHA-256 Match (Host = `aeromap-web` = `aeromap-worker`):**
+  - `vegetation_openearthmap_unet.onnx` (`31,052,745 B`): `df5de85f83e5eff513277e9e01225f5ceeac8ef96f7cc7eb608b1f21724818b1`
+  - `building_segformer_b0_spacenet.onnx` (`15,020,478 B`): `ef524e0bfb5d6d570dba3a2296b12fd2c01b1a00b2876d41a5457a1daf912fc1`
+  - `road_unet_massachusetts_256.onnx` (`124,136,728 B`): `7a3b96e3e76fc361521d1a48f82745b35f8c7db49284d0717aea18adafe6503c`
+- **Persistence Verified Across Overnight Restart:** All 3 AI analyses persisted in PostgreSQL (`#1 ai_building approved`, `#2 ai_road pending`, `#3 ai_vegetation pending`).
+- **Isolated Backup & Restore Drill:** `aeromap_models_backup.tar.gz` (`150.4M`, SHA-256 `f163d4a8acedf8ead7a08a6e5e12a5422abaccd3360cedd968e0a0f32aa237f3`) restored into isolated volume `aeromap_models_restore_test` with `3/3` SHA-256 exact match and `3/3` offline ONNX Runtime loadable (`--network none`). See `AI_MODEL_BACKUP_RESTORE_GUIDE.md` & `AI_MODEL_INSTALLATION_GUIDE.md`.

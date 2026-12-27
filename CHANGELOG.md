@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — `dev/platform-upgrade`
+## `v1.1.0-internal` — AI-Powered Internal Company Edition (2026-12-27)
+- **Internal Release Approval:** Merged `dev/platform-upgrade` (`882ae65`) into `main` (fast-forward, zero conflicts); tagged `v1.1.0-internal` while preserving `v1.0.0-internal-pilot` (`3d81260`).
+- **Release Verification (No Code Changes Since `882ae65`):**
+  - **3-way SHA-256 ONNX checksums verified** across host, `aeromap-web`, and `aeromap-worker` (`162.32 MiB` total).
+  - **Isolated AI model backup & restore drill:** `150.4 MiB` `.tar.gz` restored into disposable volume `aeromap_models_restore_test` (`3/3` SHA-256 match + `3/3` offline ONNX Runtime loadable).
+  - **True Linux kernel `--network none` offline test:** Verified `Errno 101 Network is unreachable` for DSM stats, 629 contours, OBJ mesh, 2.64M-pt LAZ, all 3 AI detections + overlays + GeoJSON/SHP exports, and MBTiles metadata.
+  - **Live stack checks:** `/api/health` HTTP `200` (`postgresql` v7, `s3`, `celery`), Celery worker `pong`, `18/18` HTML pages HTTP `200` (`0` CDN leaks), all 5 Nginx security headers, `2,393 B` PDF report verified, RBAC `viewer` (`403` / `403` / `403`) and cross-user isolation (`404`), and all 3 AI analyses persisted across overnight restart.
+- **Documentation Added:** `RELEASE_NOTES_V1.1.md` (with rollback guide), `FEATURE_SPECIFICATION.md`, `AI_MODEL_INSTALLATION_GUIDE.md`, `AI_MODEL_BACKUP_RESTORE_GUIDE.md`, and `FIELD_TESTING_CHECKLIST.md`; refreshed `README.md`, `FINAL_ACCEPTANCE_REPORT.md`, `RELEASE_CHECKLIST.md`, `TASK_TRACKER.md`, `KNOWN_LIMITATIONS.md`, `AI_MODEL_VALIDATION.md`, `FRONTEND_TEST_REPORT.md`, `OFFLINE_VALIDATION_REPORT.md`, and `THIRD_PARTY_LICENSES.md`.
 
 ### AI Feature Detection — Live Docker Deployment & Chrome QA (2026-12-26)
 - **Persistent Model Install & Rebuild:** Installed all 3 MIT `.onnx` models (`162.32 MB`) into persistent volume `aeromap_storage:/app/storage/models` (shared by `aeromap-web` and `aeromap-worker`); rebuilt/recreated both containers without touching `erp-*` or `wgsp_*` services and confirmed persistence across container recreation.

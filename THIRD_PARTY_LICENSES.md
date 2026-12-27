@@ -1,6 +1,6 @@
 # AeroMap AI — Third-Party Licenses & Commercial Readiness
 
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-27 *(V1.1 Internal Release — Wingspann Global Private Limited)*
 
 > **Important Legal Notice:** This document is a technical inventory, not legal advice. Have qualified legal counsel review all license obligations—especially **AGPL-3.0** (OpenDroneMap / NodeODM) and missing repository licensing—prior to commercial distribution or SaaS offering.
 
@@ -77,6 +77,16 @@
 | CesiumJS | Apache-2.0 | Optional — Permissive |
 | Recharts / Chart.js | MIT | Phase 2 — Permissive |
 
-## 6. Map Basemap Tiles Notice
+## 7. Pretrained AI Models & Training Datasets (Added V1.1)
+
+| Model Binary (gitignored) | Source Repo | Repo / Code License | Dataset & Separate Attribution Note |
+|---|---|---|---|
+| `vegetation_openearthmap_unet.onnx` | `odil111/unet-fine-tuned-on-openearthmap` | **MIT** | **OpenEarthMap** benchmark — retain dataset attribution; verify terms before any external publication |
+| `building_segformer_b0_spacenet.onnx` | `Abhatta7/building-footprint-segmentation` | **MIT** | **SpaceNet 2 Paris** (CC-BY-SA 4.0 imagery) — retain attribution if distributing derived data |
+| `road_unet_massachusetts_256.onnx` | `teohyc/Satellite-Road-Segmentation-UNet` | **MIT** | **Massachusetts Roads Dataset** (public-domain MassGIS source imagery benchmark) — retain attribution |
+
+*Models rejected due to unclear/custom licensing (e.g., `geobase/building-footprint-segmentation` listed as `"other"`) are **not** bundled.*
+
+## 8. Map Basemap Tiles Notice
 
 - Esri World Imagery and OpenStreetMap public tile servers have usage/rate/offline-caching Terms of Service. Do **not** scrape or redistribute public tiles for offline commercial use. Use properly licensed offline GeoTIFF/MBTiles/PMTiles or self-hosted maps in commercial offline deployments.

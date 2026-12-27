@@ -26,5 +26,20 @@
 - `test_mbtiles_import_tms_xyz_translation_and_api` verifies SQLite MBTiles validation, import, XYZ→TMS translation, tile serving, missing-tile transparent PNG `200`, and deletion.
 - Live `aukerman_cc0_offline.mbtiles` (`19` tiles, `1.29 MB`) loaded cleanly in `/app/storage/basemaps/`.
 
-## 3. Remaining Optional Offline Improvement
+## 3. True Kernel Network-Isolation Test (`docker run --network none`, 2026-12-27)
+Executed inside a disposable `aeromap-ai-main-web` container with **`--network none`** (zero internet and zero LAN access), read-only production asset mounts, and restored ONNX models:
+- **Network block proof:** `NET_ISOLATION: VERIFIED_BLOCKED OSError [Errno 101] Network is unreachable`
+- **DSM stats (`dsm.tif`):** `223.61 m` to `274.62 m` (mean `245.05 m`)
+- **Contours (`2.0 m`):** `629` features extracted
+- **3D Textured Mesh (`odm_textured_model_geo.obj`):** `94,808` verts / `133,441` faces / `99,655` UVs
+- **Point Cloud (`odm_georeferenced_model.laz`):** `2,638,481` pts (`has_rgb=True`, `fmt=laz`)
+- **AI Feature Detection (`vegetation_openearthmap_unet.onnx`, `max_dim=1024`, thr `0.50`):**
+  - Building: `2` features, `1.77 s`, overlay `3,776 B`, GeoJSON `18,993 B`, SHP `2,752 B`
+  - Road: `5` features, `1.73 s`, overlay `5,837 B`, GeoJSON `126,938 B`, SHP `13,664 B`
+  - Vegetation: `6` features, `1.77 s`, overlay `12,092 B`, GeoJSON `483,244 B`, SHP `38,594 B`
+- **MBTiles Offline Reader:** `aukerman_cc0_offline.mbtiles` (`Aukerman CC0 Offline (z14-z18)`, zooms `14–18`)
+- **PDF Report Bytes (live container):** `2,393 B` (`%PDF` verified)
+- **Honest Partial-Scope Note:** Multi-container services (`postgis`, `minio`, `redis`, `nodeodm`, `nginx`) require the internal Docker bridge network (no external internet) and were verified live on the local Compose network rather than `--network none`.
+
+## 4. Remaining Optional Offline Improvement
 - Bundle regional MBTiles basemaps (e.g., OpenStreetMap vector/raster extracts for Wingspann Indian survey regions) into `storage/basemaps/` for completely air-gapped field laptops before orthomosaics exist.

@@ -65,3 +65,14 @@ git fetch origin
   - Octree/Potree LOD streaming for 10M+ point clouds.
   - `100` / `500` / `1,000`-image benchmarks on ≥32–64 GB RAM server hardware.
   - Desktop QGIS cross-check & `.gpkg` export (`fiona`).
+
+---
+
+## 6. V1.1 Internal Release Approval & Final Verification (`v1.1.0-internal`, 2026-12-27)
+- **Release Tag:** `v1.1.0-internal` (preserving `v1.0.0-internal-pilot` at `3d81260`). Base verified code commit: **`882ae65`**.
+- **Full Regression Suite (`882ae65`):** **`51 passed, 1 warning in 402.57s`** (single pass).
+- **AI Feature Detection (3 MIT ONNX Models):** Verified live on Project `#1` (`3` buildings `251.32 m²`, `2,781.13 m² / ~889.67 m` road, `77,782.06 m² / 91.6%` vegetation; **18/18 GIS exports HTTP `200`**); 3-way SHA-256 verified across host, `aeromap-web`, and `aeromap-worker`; isolated `.tar.gz` backup (`150.4M`) & restore drill (`3/3` SHA-256 match + offline loadable).
+- **True `--network none` Offline Test:** `Errno 101 Network is unreachable` confirmed; DSM stats, 629 contours, OBJ mesh, 2.64M-pt LAZ, all 3 AI detections + overlays + GeoJSON/SHP exports, and MBTiles metadata passed offline.
+- **Live Stack & Security Audit (2026-12-27):** `/api/health` HTTP `200` (`postgresql` v7, `s3`, `celery`), Celery worker `pong`, `NodeODM` online, `18/18` HTML pages HTTP `200` (`0` CDN leaks), all 5 Nginx security headers verified, `2,393 B` PDF report verified, RBAC `viewer` (`403`/`403`/`403`) + cross-user isolation (`404`), and all 3 AI analyses persisted across overnight restart.
+- **Post-Restart Chrome Note:** Zero code changes since `882ae65` live Chrome QA (2026-12-26, 7/7 PASS); fresh post-restart Chrome connect on 2026-12-27 could not attach (`DevToolsActivePort` missing after host restart).
+- **See also:** `RELEASE_NOTES_V1.1.md`, `FEATURE_SPECIFICATION.md`, `AI_MODEL_INSTALLATION_GUIDE.md`, `AI_MODEL_BACKUP_RESTORE_GUIDE.md`, `FIELD_TESTING_CHECKLIST.md`, `OFFLINE_VALIDATION_REPORT.md`, `WEBODM_BENCHMARK_REPORT.md`.

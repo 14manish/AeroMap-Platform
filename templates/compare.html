@@ -4,7 +4,7 @@
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
   <h1>Survey Comparison</h1>
-  <select id="proj-select" style="width:240px">
+  <select id="proj-select" aria-label="Select project" style="width:240px">
     <option value="">Choose a project...</option>
     {% for p in projects %}
     <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>

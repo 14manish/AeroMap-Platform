@@ -5,7 +5,7 @@
 <div class="row between" style="margin-bottom:.9rem">
   <h1>Terrain Analysis</h1>
   <div class="row">
-    <select id="proj-select" style="width:240px">
+    <select id="proj-select" aria-label="Select project" style="width:240px">
       <option value="">Choose a project...</option>
       {% for p in projects %}
       <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
@@ -24,11 +24,11 @@
     <h2>Import DSM / DTM GeoTIFF</h2>
     <p class="muted small">Upload a real georeferenced single-band elevation GeoTIFF (uncompressed float32/int16 works immediately; install <code>rasterio</code> for compressed/reprojected rasters and XYZ tiles).</p>
     <form id="dem-form" class="row">
-      <select name="kind" style="width:160px">
+      <select name="kind" aria-label="DEM type" style="width:160px">
         <option value="dsm">DSM (Surface)</option>
         <option value="dtm">DTM (Terrain)</option>
       </select>
-      <input type="file" name="dem" accept=".tif,.tiff" required style="width:auto">
+      <input type="file" name="dem" accept=".tif,.tiff" required aria-label="DEM GeoTIFF file" style="width:auto">
       <button class="btn small" type="submit">Import DEM</button>
       <span class="small muted" id="dem-msg"></span>
     </form>
@@ -76,7 +76,7 @@
         <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
         <h3>Generate Contour Lines</h3>
         <div class="row">
-          <select id="contour-interval" style="width:130px">
+          <select id="contour-interval" aria-label="Contour interval" style="width:130px">
             <option value="0.5">0.5 m</option>
             <option value="1" selected>1 m</option>
             <option value="2">2 m</option>

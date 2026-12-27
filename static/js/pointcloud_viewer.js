@@ -205,7 +205,7 @@
           `<div><small>Total Points</small><b>${(st.point_count || 0).toLocaleString()}</b></div>` +
           `<div><small>Format</small><b>${(st.format || '-').toUpperCase()}</b></div>` +
           `<div><small>RGB</small><b>${st.has_rgb ? 'Yes' : 'No'}</b></div>` +
-          `<div><small>CRS</small><b class="small">${st.crs || 'Unknown'}</b></div>` +
+          `<div style="grid-column:1 / -1;min-width:0"><small>CRS</small><b class="small" style="display:block;overflow-wrap:anywhere;word-break:break-word;white-space:normal;max-height:4.2em;overflow:auto" title="${String(st.crs || 'Unknown').replace(/"/g, '&quot;')}">${(() => { const s = String(st.crs || 'Unknown'); const m = s.match(/EPSG::?(\d+)/i); const p = s.match(/PROJCS\["([^"]+)"/i); return m ? `EPSG:${m[1]}` : (p && p[1] !== 'unknown' ? p[1] : (s.length > 48 ? s.slice(0, 48) + '…' : s)); })()}</b></div>` +
           `</div>` +
           `<div class="muted small mono" style="margin-top:.35rem">Z: ${st.bounds.min[2]} → ${st.bounds.max[2]}</div>` + clsHtml;
       }

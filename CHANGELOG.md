@@ -1,5 +1,13 @@
 # Changelog
 
+## `v1.1.1-internal` — Accessibility, Offline ODM & Upgraded Hardware Closure (2026-12-27)
+- **Recommended Daily Preset (`processing_config.py`):** Added `recommended_daily` (`"Recommended Daily (Balanced, 8 Threads)"`, `max-concurrency=8`, full ortho/DSM/DTM/3D mesh) based on measured `4/8/12/16` concurrency benchmarks (`469.96 s` ODM / `0` swap), preserving `low_memory` and all 9 existing presets unchanged.
+- **Accessibility & UI Fixes:** Added `<label for>` / `aria-label` across 13 templates (`0` unlabeled controls verified in Playwright Chrome); fixed `/point-clouds` CRS card WKT overflow (`overflow: false`); passed `bounds: ortho.bounds` to Leaflet `L.tileLayer` in `templates/ai.html` (`0` out-of-bounds z17 border tiles).
+- **Portable Hardened Override Example:** Added `docker-compose.override.yml.example` (Chainguard MinIO replacing removed Docker Hub `minio/minio`, `127.0.0.1` localhost bindings, optional read-only `OpenPointClass` cache mount) and gitignored local `docker-compose.override.yml`.
+- **Upgraded Hardware & Offline Verification:** Verified fresh deployment on i7-14700 / 64 GB RAM (`48 GB` WSL2 / `24` vCPU / `32 GB` swap / NVMe SSD); `OpenPointClass` (`562 KB`) cached offline and verified with a fresh 12-image `--network none` ODM `3.6.2` task (`1m 38s`, `12/12` reconstructed, ortho/DSM/DTM/LAZ/shots generated); complete isolated application recovery drill verified (`aeromap_rec_net`, PostGIS + `50/50` MinIO + `3/3` AI models + MBTiles + `6/6` pages HTTP `200` + PDF + AI overlay).
+- **Pending:** Actual Wingspann field flights, independent survey checkpoint RMSE, large dataset benchmarks (`100–1,000+` images), and internal HTTPS/TLS configuration.
+- **Release Docs:** Added `RELEASE_NOTES_V1.1.1.md`; updated `README.md`, `FEATURE_SPECIFICATION.md`, and `KNOWN_LIMITATIONS.md`; preserved tags `v1.0.0-internal-pilot` and `v1.1.0-internal`.
+
 ## `v1.1.0-internal` — AI-Powered Internal Company Edition (2026-12-27)
 - **Internal Release Approval:** Merged `dev/platform-upgrade` (`882ae65`) into `main` (fast-forward, zero conflicts); tagged `v1.1.0-internal` while preserving `v1.0.0-internal-pilot` (`3d81260`).
 - **Release Verification (No Code Changes Since `882ae65`):**

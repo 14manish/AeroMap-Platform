@@ -4,7 +4,7 @@
 {% block content %}
 <div class="row between" style="margin-bottom:.9rem">
   <h1>Thermal Mapping</h1>
-  <select id="proj-select" style="width:240px">
+  <select id="proj-select" aria-label="Select project" style="width:240px">
     <option value="">Choose a project...</option>
     {% for p in projects %}
     <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
@@ -23,10 +23,10 @@
     <h2>Analyze Thermal GeoTIFF</h2>
     <form id="th-form">
       <div class="grid cols-4">
-        <div><label>Thermal GeoTIFF</label><input type="file" name="raster" accept=".tif,.tiff" required></div>
-        <div><label>Radiometric?</label><select name="is_radiometric"><option value="false">No (Relative 0–1 only)</option><option value="true">Yes (Calibrated °C / K)</option></select></div>
-        <div><label>Input Unit</label><select name="input_unit"><option value="celsius">Celsius</option><option value="kelvin">Kelvin</option></select></div>
-        <div><label>Scale / Offset</label><div class="row"><input type="number" step="any" name="scale" value="1.0" style="width:75px"><input type="number" step="any" name="offset" value="0.0" style="width:75px"></div></div>
+        <div><label for="th-raster">Thermal GeoTIFF</label><input id="th-raster" type="file" name="raster" accept=".tif,.tiff" required></div>
+        <div><label for="th-rad">Radiometric?</label><select id="th-rad" name="is_radiometric"><option value="false">No (Relative 0–1 only)</option><option value="true">Yes (Calibrated °C / K)</option></select></div>
+        <div><label for="th-unit">Input Unit</label><select id="th-unit" name="input_unit"><option value="celsius">Celsius</option><option value="kelvin">Kelvin</option></select></div>
+        <div><label>Scale / Offset</label><div class="row"><input type="number" step="any" name="scale" aria-label="Thermal calibration scale" value="1.0" style="width:75px"><input type="number" step="any" name="offset" aria-label="Thermal calibration offset" value="0.0" style="width:75px"></div></div>
       </div>
       <div class="row" style="margin-top:.75rem">
         <button class="btn small" type="submit">Analyze Thermal</button>

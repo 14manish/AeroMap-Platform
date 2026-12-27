@@ -146,8 +146,8 @@
       <div style="border-top:1px solid var(--line);padding-top:.75rem;margin-bottom:.75rem">
         <h3>Stockpile / Mound Detector (DEM)</h3>
         <div class="row">
-          <select id="sp-dem" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }} ({{ d.asset_type|upper }})</option>{% endfor %}</select>
-          <input id="sp-h" type="number" step="0.1" value="1.0" style="width:90px" title="Min height (m)">
+          <select id="sp-dem" aria-label="DEM for stockpile detection" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }} ({{ d.asset_type|upper }})</option>{% endfor %}</select>
+          <input id="sp-h" type="number" step="0.1" value="1.0" style="width:90px" title="Min height (m)" aria-label="Minimum stockpile height in meters">
           <button class="btn secondary small" id="btn-stockpile" type="button">Detect</button>
         </div>
       </div>
@@ -156,8 +156,8 @@
       <div style="border-top:1px solid var(--line);padding-top:.75rem">
         <h3>Change Region Clusters (2 DEMs)</h3>
         <div class="row">
-          <select id="ch-base" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
-          <select id="ch-cmp" style="flex:1">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
+          <select id="ch-base" aria-label="Base DEM for change detection" style="flex:1">{% for d in dems %}<option value="{{ d.id }}">#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
+          <select id="ch-cmp" aria-label="Comparison DEM for change detection" style="flex:1">{% for d in dems %}<option value="{{ d.id }}" {% if loop.index == 2 %}selected{% endif %}>#{{ d.id }} {{ d.name }}</option>{% endfor %}</select>
           <button class="btn secondary small" id="btn-changes" type="button">Detect</button>
         </div>
       </div>
@@ -308,7 +308,9 @@
     const map = L.map('ai-map', { maxZoom: 22 }).setView([41.304, -81.752], 16);
     const ortho = {{ (orthos[0] if orthos else None)|tojson }};
     if (ortho && ortho.tiles_url) {
-      L.tileLayer(ortho.tiles_url, { minZoom: 14, maxNativeZoom: 20, maxZoom: 22 }).addTo(map);
+      const tileOpts = { minZoom: 14, maxNativeZoom: 20, maxZoom: 22 };
+      if (ortho.bounds) tileOpts.bounds = ortho.bounds;
+      L.tileLayer(ortho.tiles_url, tileOpts).addTo(map);
     }
     if (ortho && ortho.bounds) map.fitBounds(ortho.bounds);
 

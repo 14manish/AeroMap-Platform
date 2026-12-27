@@ -70,7 +70,7 @@
       <div class="gis-section">
         <h3>Import GIS Layer</h3>
         <form id="gis-import-form">
-          <input type="file" name="file" accept=".geojson,.json,.kml,.kmz" required style="font-size:.75rem">
+          <input type="file" name="file" accept=".geojson,.json,.kml,.kmz" required aria-label="GIS layer file (GeoJSON, KML, or KMZ)" style="font-size:.75rem">
           <button class="btn secondary small" type="submit" style="margin-top:.35rem;width:100%">Import GeoJSON / KML / KMZ</button>
         </form>
         <div id="gis-layers-list" style="margin-top:.45rem"></div>
@@ -79,7 +79,7 @@
       <div class="gis-section">
         <h3>Offline Basemaps (.mbtiles)</h3>
         <form id="mbtiles-import-form">
-          <input type="file" name="mbtiles" accept=".mbtiles" required style="font-size:.75rem">
+          <input type="file" name="mbtiles" accept=".mbtiles" required aria-label="Offline MBTiles basemap file" style="font-size:.75rem">
           <button class="btn secondary small" type="submit" style="margin-top:.35rem;width:100%">Import MBTiles Basemap</button>
         </form>
         <div id="basemaps-list" class="muted small" style="margin-top:.35rem">No offline MBTiles loaded.</div>

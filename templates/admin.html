@@ -36,7 +36,7 @@
     <h2>Organizations</h2>
     <form id="org-form" class="row" style="margin-bottom:.75rem">
       <input id="o-name" type="text" placeholder="Organization name" required style="flex:1">
-      <input id="o-quota" type="number" min="100" value="51200" style="width:120px" title="Quota MB">
+      <input id="o-quota" type="number" min="100" value="51200" style="width:120px" title="Quota MB" aria-label="Organization storage quota in MB">
       <button class="btn small" type="submit">Add</button>
     </form>
     <div class="table-wrap"><table>
@@ -59,7 +59,7 @@
       <td class="small">{{ u.email }}</td>
       <td class="small">{{ u.org_name or '-' }}</td>
       <td>
-        <select class="role-sel" data-uid="{{ u.id }}" style="width:170px">
+        <select class="role-sel" data-uid="{{ u.id }}" aria-label="Role for {{ u.username }}" style="width:170px">
           {% for r in roles %}
           <option value="{{ r }}" {% if u.role == r or (u.role == 'user' and r == 'survey_engineer') %}selected{% endif %}>{{ role_labels[r] }}</option>
           {% endfor %}

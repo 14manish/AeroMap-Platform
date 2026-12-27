@@ -1,0 +1,32 @@
+# Portable Docker Compose Override Example (Internal Hardened Deployment)
+# Copy to `docker-compose.override.yml` (gitignored) and adjust the OpenPointClass path.
+#
+# Key features:
+# 1. Uses Chainguard's maintained MinIO image (Docker Hub removed official `minio/minio`).
+# 2. Restricts published host ports strictly to 127.0.0.1 (localhost-only internal access).
+# 3. Waits for MinIO healthcheck before starting `web`.
+# 4. Optional read-only OpenPointClass cache mount for fully offline ODM 3.6+ classification.
+services:
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    ports: !override
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9011}:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "mc alias set local http://127.0.0.1:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1 && mc ready local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+  nodeodm:
+    ports: !override
+      - "127.0.0.1:${NODEODM_PORT:-3002}:3000"
+    # Uncomment and point to your local OpenPointClass v1_0_0 cache for offline classification:
+    # volumes:
+    #   - ./path/to/nodeodm_openpointclass:/code/storage/models/openpointclass:ro
+  nginx:
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+  web:
+    depends_on:
+      minio:
+        condition: service_healthy

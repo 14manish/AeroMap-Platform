@@ -8,7 +8,7 @@
 <div class="row between" style="margin-bottom:.9rem">
   <h1>Ground Control Points &amp; Accuracy</h1>
   <div class="row">
-    <select id="proj-select" style="width:240px">
+    <select id="proj-select" aria-label="Select project" style="width:240px">
       <option value="">Choose a project...</option>
       {% for p in projects %}
       <option value="{{ p.id }}" {% if selected_project and selected_project.id == p.id %}selected{% endif %}>{{ p.project_name }}</option>
@@ -58,8 +58,8 @@
       <hr style="border:0;border-top:1px solid var(--line);margin:.9rem 0">
       <h3>Import CSV or ODM gcp_list.txt</h3>
       <form id="gcp-import-form" class="row">
-        <input type="file" name="file" accept=".csv,.txt" required style="width:auto">
-        <input type="text" name="default_crs" value="{{ selected_project.crs or 'EPSG:4326' }}" style="width:130px">
+        <input type="file" name="file" accept=".csv,.txt" required aria-label="GCP CSV or TXT file" style="width:auto">
+        <input type="text" name="default_crs" aria-label="Default coordinate reference system" value="{{ selected_project.crs or 'EPSG:4326' }}" style="width:130px">
         <button class="btn secondary small" type="submit">Import</button>
       </form>
       <div class="small muted" id="gcp-msg" style="margin-top:.35rem"></div>

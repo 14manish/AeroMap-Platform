@@ -48,9 +48,9 @@
 
         <label class="small">Elevation Clip (Z slice %)</label>
         <div class="row">
-          <input type="number" id="clip-zmin" min="0" max="99" value="0" style="width:72px">
+          <input type="number" id="clip-zmin" aria-label="Minimum elevation clip percent" min="0" max="99" value="0" style="width:72px">
           <span class="small muted">to</span>
-          <input type="number" id="clip-zmax" min="1" max="100" value="100" style="width:72px">
+          <input type="number" id="clip-zmax" aria-label="Maximum elevation clip percent" min="1" max="100" value="100" style="width:72px">
           <button class="btn secondary small" id="btn-clip" type="button">Clip</button>
         </div>
 
@@ -79,7 +79,7 @@
       <hr style="border:0;border-top:1px solid var(--line);margin:.9rem 0">
       <h3>Import Point Cloud</h3>
       <form id="pc-import-form">
-        <input type="file" name="pointcloud" accept=".las,.laz,.ply,.xyz,.txt" required style="font-size:.78rem">
+        <input type="file" name="pointcloud" accept=".las,.laz,.ply,.xyz,.txt" required aria-label="Point cloud file (LAS, LAZ, PLY, XYZ, or TXT)" style="font-size:.78rem">
         <button class="btn small" type="submit" style="margin-top:.4rem;width:100%">Import LAS / LAZ / PLY / XYZ</button>
       </form>
       <div class="small muted" id="pc-import-msg" style="margin-top:.3rem"></div>

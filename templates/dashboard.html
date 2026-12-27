@@ -73,13 +73,13 @@
     <h2 style="margin:0">Projects</h2>
     <form class="row" method="get" action="{{ url_for('dashboard') }}">
       <input type="text" name="q" value="{{ search }}" placeholder="Search name, client, location..." style="width:220px">
-      <select name="status" style="width:130px">
+      <select name="status" aria-label="Filter projects by status" style="width:130px">
         <option value="">All statuses</option>
         {% for s in ('Pending','Processing','Completed','Failed') %}
         <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
         {% endfor %}
       </select>
-      <select name="sort" style="width:120px">
+      <select name="sort" aria-label="Sort projects" style="width:120px">
         <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest</option>
         <option value="oldest" {% if sort_by == 'oldest' %}selected{% endif %}>Oldest</option>
         <option value="name" {% if sort_by == 'name' %}selected{% endif %}>Name</option>
